@@ -1,0 +1,55 @@
+/**
+ * @license
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+import { AppProvider, useApp } from './context/AppContext';
+import { AppShell } from './components/layout/AppShell';
+import { HomeView } from './views/HomeView';
+import { WorkoutView } from './views/WorkoutView';
+import { TrainerView } from './views/TrainerView';
+import { NutritionView } from './views/NutritionView';
+import { ProgressView } from './views/ProgressView';
+import { OnboardingModal } from './views/OnboardingModal';
+import { SettingsModal } from './views/SettingsModal';
+import { MentorPanel } from './components/MentorView';
+import { ModalSheet } from './components/ui/Primitives';
+
+function MainRouter() {
+  const { activeTab, showMentor, mentorInit, closeMentor } = useApp();
+
+  return (
+    <AppShell>
+      {activeTab === 'home' && <HomeView />}
+      {activeTab === 'workout' && <WorkoutView />}
+      {activeTab === 'trainer' && <TrainerView />}
+      {activeTab === 'nutrition' && <NutritionView />}
+      {activeTab === 'progress' && <ProgressView />}
+      <OnboardingModal />
+      <SettingsModal />
+      <ModalSheet
+        open={showMentor}
+        onClose={closeMentor}
+        title="Coach Gemini"
+        subtitle="Personal mentor, workout supervisor & tutorial video guide"
+        maxWidth="max-w-3xl"
+      >
+        <MentorPanel
+          key={`${mentorInit.mode || 'coach'}-${mentorInit.prompt || ''}-${mentorInit.extraContext?.activeExerciseName || ''}`}
+          initialMode={mentorInit.mode}
+          initialPrompt={mentorInit.prompt}
+          extraContext={mentorInit.extraContext}
+          compact
+        />
+      </ModalSheet>
+    </AppShell>
+  );
+}
+
+export default function App() {
+  return (
+    <AppProvider>
+      <MainRouter />
+    </AppProvider>
+  );
+}

@@ -1,0 +1,233 @@
+import React from 'react';
+import {
+  Activity,
+  Dumbbell,
+  Flame,
+  Home,
+  MessageSquareText,
+  Moon,
+  PlayCircle,
+  Settings,
+  Sun,
+  TrendingUp,
+  Utensils,
+  X,
+} from 'lucide-react';
+import { useApp } from '../../context/AppContext';
+import { NavTab } from '../../types/fitness';
+
+const NAV_ITEMS: { id: NavTab; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
+  { id: 'home', label: 'Home', icon: Home },
+  { id: 'workout', label: 'Workout', icon: Dumbbell },
+  { id: 'trainer', label: 'Trainer', icon: PlayCircle },
+  { id: 'nutrition', label: 'Nutrition', icon: Utensils },
+  { id: 'progress', label: 'Progress', icon: TrendingUp },
+];
+
+export function AppShell({ children }: { children: React.ReactNode }) {
+  const {
+    db,
+    activeTab,
+    setActiveTab,
+    setShowSettings,
+    setShowOnboarding,
+    openMentor,
+    updateSettings,
+    updateProfile,
+    toasts,
+    dismissToast,
+    storageError,
+  } = useApp();
+
+  const toggleTheme = () => {
+    updateSettings({ theme: db.settings.theme === 'dark' ? 'light' : 'dark' });
+  };
+
+  const toggleHypertrophyMode = () => {
+    updateProfile({ hypertrophyMode: !db.profile.hypertrophyMode });
+  };
+
+  return (
+    <div className="min-h-screen flex flex-col lg:flex-row bg-[#F5F6F8] dark:bg-[#0B0D10] text-[#111318] dark:text-[#F2F4F7]">
+      {/* DESKTOP SIDEBAR */}
+      <aside className="hidden lg:flex lg:w-64 lg:flex-col lg:fixed lg:inset-y-0 border-r border-[#E2E5EA] dark:border-[#1E232B] bg-white dark:bg-[#0F1216] z-30">
+        <div className="px-6 py-6 flex items-center justify-between">
+          <button
+            onClick={() => setActiveTab('home')}
+            className="font-display text-3xl font-extrabold tracking-tight text-[#111318] dark:text-white whitespace-nowrap shrink-0 text-left"
+          >
+            MuscleMania
+          </button>
+        </div>
+
+        <nav className="flex-1 px-3 space-y-1" aria-label="Primary">
+          {NAV_ITEMS.map((item) => {
+            const Icon = item.icon;
+            const active = activeTab === item.id;
+            return (
+              <button
+                key={item.id}
+                onClick={() => setActiveTab(item.id)}
+                className={`w-full min-h-[44px] flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-semibold transition-colors whitespace-nowrap ${
+                  active
+                    ? 'bg-orange-600/12 text-orange-600 dark:bg-orange-500/15 dark:text-orange-400'
+                    : 'text-[#5A6270] dark:text-[#949BA6] hover:bg-slate-100 dark:hover:bg-[#171B22] hover:text-[#111318] dark:hover:text-[#F2F4F7]'
+                }`}
+              >
+                <Icon className="w-5 h-5 shrink-0" />
+                <span>{item.label}</span>
+              </button>
+            );
+          })}
+        </nav>
+
+        <div className="px-4 py-4 border-t border-[#E2E5EA] dark:border-[#1E232B] space-y-2.5">
+          <button
+            onClick={() => openMentor({ mode: 'coach' })}
+            className="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl bg-orange-600 hover:bg-orange-500 text-white text-xs font-semibold flex items-center justify-center gap-2 transition-colors"
+          >
+            <MessageSquareText className="w-4 h-4 shrink-0" />
+            <span>Ask Coach Gemini</span>
+          </button>
+
+          {/* Hypertrophy Mode Quick Switch */}
+          <button
+            onClick={toggleHypertrophyMode}
+            className={`w-full min-h-[44px] px-3.5 py-2.5 rounded-xl border text-left transition-colors flex items-center justify-between gap-2 ${
+              db.profile.hypertrophyMode
+                ? 'bg-orange-600/10 border-orange-500/35 text-orange-700 dark:text-orange-300'
+                : 'bg-[#F5F6F8] dark:bg-[#161A21] border-[#E2E5EA] dark:border-[#262C36] text-[#5A6270] dark:text-[#949BA6]'
+            }`}
+          >
+            <div className="flex items-center gap-2 min-w-0">
+              <Flame className="w-4 h-4 shrink-0" />
+              <span className="text-xs font-semibold truncate">Hypertrophy Mode</span>
+            </div>
+            <span className="text-[11px] font-mono-num font-bold shrink-0">
+              {db.profile.hypertrophyMode ? 'ON' : 'OFF'}
+            </span>
+          </button>
+
+          <div className="flex items-center gap-1.5">
+            <button
+              onClick={toggleTheme}
+              aria-label="Toggle theme"
+              className="flex-1 min-h-[40px] flex items-center justify-center gap-2 rounded-xl text-xs font-semibold text-[#5A6270] dark:text-[#949BA6] hover:bg-slate-100 dark:hover:bg-[#171B22] transition-colors"
+            >
+              {db.settings.theme === 'dark' ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
+              {db.settings.theme === 'dark' ? 'Light' : 'Dark'}
+            </button>
+            <button
+              onClick={() => setShowSettings(true)}
+              aria-label="Settings"
+              className="flex-1 min-h-[40px] flex items-center justify-center gap-2 rounded-xl text-xs font-semibold text-[#5A6270] dark:text-[#949BA6] hover:bg-slate-100 dark:hover:bg-[#171B22] transition-colors"
+            >
+              <Settings className="w-4 h-4" />
+              Settings
+            </button>
+          </div>
+          {!db.profile.onboardingCompleted && (
+            <button
+              onClick={() => setShowOnboarding(true)}
+              className="w-full min-h-[40px] rounded-xl text-xs font-semibold bg-[#111318] dark:bg-white text-white dark:text-[#0B0D10] hover:opacity-90 transition-opacity"
+            >
+              Complete Profile Setup
+            </button>
+          )}
+        </div>
+      </aside>
+
+      {/* MOBILE STICKY TOP BAR (<= 52px compact) */}
+      <header className="lg:hidden sticky top-0 z-30 h-[52px] px-4 flex items-center justify-between border-b border-[#E2E5EA] dark:border-[#1E232B] bg-white/90 dark:bg-[#0B0D10]/90 backdrop-blur-md">
+        <button
+          onClick={() => setActiveTab('home')}
+          className="font-display text-2xl font-extrabold tracking-tight text-[#111318] dark:text-white whitespace-nowrap shrink-0"
+        >
+          MuscleMania
+        </button>
+        <div className="flex items-center gap-1 shrink-0">
+          <button
+            onClick={() => openMentor({ mode: 'coach' })}
+            aria-label="Ask Coach Gemini"
+            className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl text-orange-600 dark:text-orange-400 hover:bg-orange-500/10"
+          >
+            <MessageSquareText className="w-5 h-5" />
+          </button>
+          <button
+            onClick={toggleTheme}
+            aria-label="Toggle theme"
+            className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl text-[#5A6270] dark:text-[#949BA6] hover:bg-slate-100 dark:hover:bg-[#171B22]"
+          >
+            {db.settings.theme === 'dark' ? <Sun className="w-5 h-5" /> : <Moon className="w-5 h-5" />}
+          </button>
+          <button
+            onClick={() => setShowSettings(true)}
+            aria-label="Open settings"
+            className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl text-[#5A6270] dark:text-[#949BA6] hover:bg-slate-100 dark:hover:bg-[#171B22]"
+          >
+            <Settings className="w-5 h-5" />
+          </button>
+        </div>
+      </header>
+
+      {/* MAIN CONTENT VIEWPORT */}
+      <main className="flex-1 lg:pl-64 pb-24 lg:pb-12">
+        {storageError && (
+          <div className="mx-4 mt-4 lg:mx-8 p-3 rounded-xl bg-amber-500/15 border border-amber-500/30 text-amber-800 dark:text-amber-200 text-xs flex items-center gap-2">
+            <Activity className="w-4 h-4 shrink-0" />
+            <span>Local storage is near capacity. Consider exporting a backup and removing large progress photos.</span>
+          </div>
+        )}
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-5 lg:pt-8">{children}</div>
+      </main>
+
+      {/* MOBILE 5-DESTINATION BOTTOM NAVIGATION */}
+      <nav
+        className="lg:hidden fixed bottom-0 left-0 right-0 z-40 border-t border-[#E2E5EA] dark:border-[#1E232B] bg-white/95 dark:bg-[#0F1216]/95 backdrop-blur-md pb-safe"
+        aria-label="Bottom Navigation"
+      >
+        <div className="grid grid-cols-5 h-16 items-center">
+          {NAV_ITEMS.map((item) => {
+            const Icon = item.icon;
+            const active = activeTab === item.id;
+            return (
+              <button
+                key={item.id}
+                onClick={() => setActiveTab(item.id)}
+                className={`min-h-[48px] flex flex-col items-center justify-center gap-1 transition-colors ${
+                  active ? 'text-orange-600 dark:text-orange-400' : 'text-[#5A6270] dark:text-[#949BA6]'
+                }`}
+              >
+                <Icon className="w-[21px] h-[21px]" />
+                <span className="text-[10px] font-semibold tracking-tight leading-none">{item.label}</span>
+              </button>
+            );
+          })}
+        </div>
+      </nav>
+
+      {/* TOAST NOTIFICATIONS */}
+      {toasts.length > 0 && (
+        <div className="fixed bottom-20 lg:bottom-6 right-4 lg:right-6 z-50 flex flex-col gap-2 max-w-xs w-full pointer-events-none">
+          {toasts.map((t) => (
+            <div
+              key={t.id}
+              className={`pointer-events-auto flex items-center justify-between gap-3 px-4 py-3 rounded-xl text-xs font-semibold shadow-lg border ${
+                t.tone === 'success'
+                  ? 'bg-[#13161B] text-white border-emerald-500/40 dark:bg-[#1C2027]'
+                  : t.tone === 'warning'
+                    ? 'bg-[#13161B] text-white border-amber-500/40 dark:bg-[#1C2027]'
+                    : 'bg-[#13161B] text-white border-[#262C36] dark:bg-[#1C2027]'
+              }`}
+            >
+              <span>{t.text}</span>
+              <button onClick={() => dismissToast(t.id)} aria-label="Dismiss" className="opacity-70 hover:opacity-100">
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}

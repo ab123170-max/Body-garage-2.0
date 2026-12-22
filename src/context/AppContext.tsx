@@ -1,0 +1,1192 @@
+import React, { createContext, useContext, useEffect, useMemo, useState, useCallback } from 'react';
+import {
+  ActivityRecord,
+  AdaptiveAssessment,
+  AdaptiveCoachMessage,
+  ApplicationSettings,
+  BodyMeasurement,
+  CareerSelectionProfile,
+  CoreTrainerId,
+  CoreTrainerLog,
+  DailyScheduleDay,
+  DatabaseState,
+  EquipmentType,
+  ExerciseFeedbackRecord,
+  ExerciseSwapLogEntry,
+  FoodItem,
+  FoodLogEntry,
+  GeminiFitnessReportRecord,
+  GeminiPlanProposal,
+  MockTestResult,
+  NavTab,
+  NotificationSettings,
+  ProgressPhoto,
+  RunningRecord,
+  SelectionStandardRecord,
+  UserProfile,
+  WeightRecord,
+  WorkoutSession,
+} from '../types/fitness';
+import {
+  clearDatabaseStorage,
+  loadDatabase,
+  saveDatabase,
+} from '../storage/database';
+import { calculateNutritionTargets, NutritionTargets, todayISO } from '../engines/science';
+import { FOOD_DATABASE } from '../data/foods';
+import { DEFAULT_WEEKLY_SCHEDULE } from '../data/coreTrainers';
+import { playSound, triggerHaptic } from '../engines/audio';
+import {
+  ADAPTIVE_PROGRAMS,
+  computeAdaptivePrescription,
+  computeImmediateFeedbackOutcome,
+  computeMuscleRecoveryMap,
+  generateAdaptiveSchedule,
+} from '../engines/adaptiveEngine';
+import { computeSubMuscleRecoveryMap, getSubMusclesForExercise } from '../engines/muscleIntelligence';
+import { getExerciseById } from '../data/exercises';
+
+export interface ActiveTrainerDraft {
+  programId?: string;
+  programDayId?: string;
+  title: string;
+  exerciseIds: string[];
+  targetRepsByEx?: Record<string, string>;
+  targetSetsByEx?: Record<string, number>;
+  restSecByEx?: Record<string, number>;
+}
+
+interface ToastMessage {
+  id: string;
+  text: string;
+  tone?: 'neutral' | 'success' | 'warning';
+}
+
+interface AppContextValue {
+  db: DatabaseState;
+  activeTab: NavTab;
+  setActiveTab: (tab: NavTab) => void;
+  showSettings: boolean;
+  setShowSettings: (open: boolean) => void;
+  showOnboarding: boolean;
+  setShowOnboarding: (open: boolean) => void;
+  showMentor: boolean;
+  mentorInit: {
+    mode?: 'coach' | 'plan_review' | 'video_finder' | 'nutrition_advice' | 'form_check';
+    prompt?: string;
+    extraContext?: { activeExerciseName?: string; painReported?: boolean; sessionVolumeKg?: number };
+  };
+  openMentor: (init?: {
+    mode?: 'coach' | 'plan_review' | 'video_finder' | 'nutrition_advice' | 'form_check';
+    prompt?: string;
+    extraContext?: { activeExerciseName?: string; painReported?: boolean; sessionVolumeKg?: number };
+  }) => void;
+  closeMentor: () => void;
+  trainerDraft: ActiveTrainerDraft | null;
+  launchTrainerWithWorkout: (draft: ActiveTrainerDraft) => void;
+  clearTrainerDraft: () => void;
+  nutritionTargets: NutritionTargets;
+  allFoods: FoodItem[];
+  updateProfile: (patch: Partial<UserProfile>) => void;
+  updateSettings: (patch: Partial<ApplicationSettings>) => void;
+  addWorkoutSession: (session: WorkoutSession) => void;
+  deleteWorkoutSession: (id: string) => void;
+  addFoodLog: (entry: Omit<FoodLogEntry, 'id' | 'timestamp'>) => void;
+  deleteFoodLog: (id: string) => void;
+  addCustomFood: (food: Omit<FoodItem, 'id' | 'isCustom'>) => void;
+  applyMealTemplateEntries: (entries: Omit<FoodLogEntry, 'id' | 'timestamp'>[]) => void;
+  setWaterForDate: (date: string, liters: number) => void;
+  addWeightRecord: (record: Omit<WeightRecord, 'id'>) => void;
+  deleteWeightRecord: (id: string) => void;
+  addBodyMeasurement: (m: Omit<BodyMeasurement, 'id'>) => void;
+  addProgressPhoto: (photo: Omit<ProgressPhoto, 'id'>) => void;
+  deleteProgressPhoto: (id: string) => void;
+  addActivityRecord: (rec: Omit<ActivityRecord, 'id' | 'timestamp'>) => void;
+  deleteActivityRecord: (id: string) => void;
+  addCoreTrainerLog: (entry: Omit<CoreTrainerLog, 'id' | 'timestamp'>) => { isNewPR: boolean; bestValue: number };
+  deleteCoreTrainerLog: (id: string) => void;
+  setCoreDailyTarget: (trainerId: CoreTrainerId, value: number) => void;
+  updateCoreWeeklyScheduleDay: (dayNumber: number, updated: DailyScheduleDay) => void;
+  resetCoreWeeklySchedule: () => void;
+  activeCoreTrainerId: CoreTrainerId | null;
+  setActiveCoreTrainerId: (id: CoreTrainerId | null) => void;
+  openAcademyRequest: boolean;
+  setOpenAcademyRequest: (open: boolean) => void;
+  openAcademy: () => void;
+  updateAcademyProfile: (patch: Partial<CareerSelectionProfile>) => void;
+  toggleAcademyDayComplete: (dayKey: string) => void;
+  addSelectionStandard: (rec: Omit<SelectionStandardRecord, 'id'>) => void;
+  updateSelectionStandard: (id: string, patch: Partial<SelectionStandardRecord>) => void;
+  deleteSelectionStandard: (id: string) => void;
+  addRunningRecord: (rec: Omit<RunningRecord, 'id' | 'timestamp'>) => void;
+  deleteRunningRecord: (id: string) => void;
+  addMockTest: (test: Omit<MockTestResult, 'id' | 'timestamp'>) => void;
+  deleteMockTest: (id: string) => void;
+  saveAdaptiveAssessment: (patch: Partial<AdaptiveAssessment>, profilePatch?: Partial<UserProfile>) => void;
+  regenerateAdaptiveSchedule: (silent?: boolean) => void;
+  recordExerciseFeedback: (
+    entry: Omit<ExerciseFeedbackRecord, 'id' | 'timestamp' | 'nextActionSummary' | 'nextWeightKg' | 'nextReps'>
+  ) => ExerciseFeedbackRecord | null;
+  markAdaptiveDayCompleted: (dateISO: string, sessionId?: string) => void;
+  addAdaptiveCoachMessage: (msg: Omit<AdaptiveCoachMessage, 'id' | 'timestamp'>) => void;
+  clearAdaptiveCoachMessages: () => void;
+  openBodyGarageRequest: boolean;
+  setOpenBodyGarageRequest: (open: boolean) => void;
+  openBodyGarage: () => void;
+  replaceAdaptiveExercise: (dateISO: string, oldExerciseId: string, newExerciseId: string, reason: string, rememberPreference?: boolean) => void;
+  skipAdaptiveExercise: (dateISO: string, exerciseId: string) => void;
+  adjustAdaptiveWeight: (dateISO: string, exerciseId: string, newWeightKg: number) => void;
+  setMuscleSoreness: (muscleKey: string, level: 0 | 1 | 2 | 3) => void;
+  toggleQuickEquipment: (equipment: EquipmentType) => void;
+  updateNotificationSettings: (patch: Partial<NotificationSettings>) => void;
+  dismissSmartReminder: (id: string) => void;
+  saveGeminiPlanProposal: (proposal: GeminiPlanProposal) => void;
+  approveGeminiPlanProposal: (proposalId: string) => void;
+  dismissGeminiPlanProposal: (proposalId: string) => void;
+  saveGeminiReport: (report: GeminiFitnessReportRecord) => void;
+  replaceDatabase: (next: DatabaseState) => void;
+  markBackupCompleted: () => void;
+  resetAllData: () => void;
+  toast: (text: string, tone?: ToastMessage['tone']) => void;
+  toasts: ToastMessage[];
+  dismissToast: (id: string) => void;
+  storageError: boolean;
+}
+
+const AppContext = createContext<AppContextValue | null>(null);
+
+export function AppProvider({ children }: { children: React.ReactNode }) {
+  const [db, setDb] = useState<DatabaseState>(() => loadDatabase());
+  const [activeTab, setActiveTab] = useState<NavTab>('home');
+  const [showSettings, setShowSettings] = useState(false);
+  const [showOnboarding, setShowOnboarding] = useState(false);
+  const [showMentor, setShowMentor] = useState(false);
+  const [mentorInit, setMentorInit] = useState<AppContextValue['mentorInit']>({});
+  const [trainerDraft, setTrainerDraft] = useState<ActiveTrainerDraft | null>(null);
+  const [activeCoreTrainerId, setActiveCoreTrainerId] = useState<CoreTrainerId | null>(null);
+  const [openAcademyRequest, setOpenAcademyRequest] = useState(false);
+  const [openBodyGarageRequest, setOpenBodyGarageRequest] = useState(false);
+  const [toasts, setToasts] = useState<ToastMessage[]>([]);
+  const [storageError, setStorageError] = useState(false);
+
+  // Persist to localStorage whenever state updates
+  useEffect(() => {
+    const ok = saveDatabase(db);
+    setStorageError(!ok);
+  }, [db]);
+
+  // Sync Tailwind .dark class on <html>
+  useEffect(() => {
+    const root = document.documentElement;
+    if (db.settings.theme === 'dark') {
+      root.classList.add('dark');
+      document.querySelector('meta[name="theme-color"]')?.setAttribute('content', '#0B0D10');
+    } else {
+      root.classList.remove('dark');
+      document.querySelector('meta[name="theme-color"]')?.setAttribute('content', '#F5F6F8');
+    }
+  }, [db.settings.theme]);
+
+  const dismissToast = useCallback((id: string) => {
+    setToasts((prev) => prev.filter((t) => t.id !== id));
+  }, []);
+
+  const toast = useCallback((text: string, tone: ToastMessage['tone'] = 'neutral') => {
+    const id = `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    setToasts((prev) => [...prev.slice(-2), { id, text, tone }]);
+    setTimeout(() => {
+      setToasts((prev) => prev.filter((t) => t.id !== id));
+    }, 3400);
+  }, []);
+
+  const nutritionTargets = useMemo(() => calculateNutritionTargets(db.profile), [db.profile]);
+  const allFoods = useMemo(() => [...db.customFoods, ...FOOD_DATABASE], [db.customFoods]);
+
+  const updateProfile = useCallback((patch: Partial<UserProfile>) => {
+    setDb((prev) => ({
+      ...prev,
+      profile: {
+        ...prev.profile,
+        ...patch,
+        updatedAt: new Date().toISOString(),
+      },
+    }));
+  }, []);
+
+  const updateSettings = useCallback((patch: Partial<ApplicationSettings>) => {
+    setDb((prev) => ({
+      ...prev,
+      settings: {
+        ...prev.settings,
+        ...patch,
+      },
+    }));
+  }, []);
+
+  const launchTrainerWithWorkout = useCallback((draft: ActiveTrainerDraft) => {
+    setTrainerDraft(draft);
+    setActiveTab('trainer');
+  }, []);
+
+  const clearTrainerDraft = useCallback(() => {
+    setTrainerDraft(null);
+  }, []);
+
+  const openMentor = useCallback((init?: AppContextValue['mentorInit']) => {
+    setMentorInit(init || {});
+    setShowMentor(true);
+  }, []);
+
+  const closeMentor = useCallback(() => {
+    setShowMentor(false);
+    setMentorInit({});
+  }, []);
+
+  const addWorkoutSession = useCallback(
+    (session: WorkoutSession) => {
+      setDb((prev) => {
+        // Prevent duplicate session ID
+        if (prev.workoutSessions.some((s) => s.id === session.id)) return prev;
+        return {
+          ...prev,
+          workoutSessions: [session, ...prev.workoutSessions],
+        };
+      });
+      playSound('workout_finish', db.settings.soundEnabled);
+      triggerHaptic([80, 40, 120], db.settings.vibrationEnabled);
+      toast(`Workout saved — ${session.totalSets} sets logged`, 'success');
+    },
+    [db.settings.soundEnabled, db.settings.vibrationEnabled, toast]
+  );
+
+  const deleteWorkoutSession = useCallback((id: string) => {
+    setDb((prev) => ({
+      ...prev,
+      workoutSessions: prev.workoutSessions.filter((s) => s.id !== id),
+    }));
+  }, []);
+
+  const addFoodLog = useCallback((entry: Omit<FoodLogEntry, 'id' | 'timestamp'>) => {
+    const record: FoodLogEntry = {
+      ...entry,
+      id: `fl_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      timestamp: new Date().toISOString(),
+    };
+    setDb((prev) => ({
+      ...prev,
+      foodLogs: [record, ...prev.foodLogs],
+    }));
+  }, []);
+
+  const applyMealTemplateEntries = useCallback(
+    (entries: Omit<FoodLogEntry, 'id' | 'timestamp'>[]) => {
+      const now = new Date().toISOString();
+      const targetDate = entries[0]?.date || todayISO();
+      const stamped: FoodLogEntry[] = entries.map((e, i) => ({
+        ...e,
+        id: `fl_tpl_${Date.now()}_${i}`,
+        timestamp: now,
+      }));
+      setDb((prev) => ({
+        ...prev,
+        foodLogs: [...stamped, ...prev.foodLogs.filter((f) => f.date !== targetDate)],
+      }));
+      toast('Meal plan applied to today', 'success');
+    },
+    [toast]
+  );
+
+  const deleteFoodLog = useCallback((id: string) => {
+    setDb((prev) => ({
+      ...prev,
+      foodLogs: prev.foodLogs.filter((f) => f.id !== id),
+    }));
+  }, []);
+
+  const addCustomFood = useCallback(
+    (food: Omit<FoodItem, 'id' | 'isCustom'>) => {
+      const newFood: FoodItem = {
+        ...food,
+        id: `custom_${Date.now()}`,
+        isCustom: true,
+      };
+      setDb((prev) => ({
+        ...prev,
+        customFoods: [newFood, ...prev.customFoods],
+      }));
+      toast(`Added "${food.name}" to food library`, 'success');
+    },
+    [toast]
+  );
+
+  const setWaterForDate = useCallback((date: string, liters: number) => {
+    const clamped = Math.max(0, Math.min(12, Math.round(liters * 100) / 100));
+    setDb((prev) => {
+      const existing = prev.waterLogs.find((w) => w.date === date);
+      if (existing) {
+        return {
+          ...prev,
+          waterLogs: prev.waterLogs.map((w) => (w.date === date ? { ...w, liters: clamped } : w)),
+        };
+      }
+      return {
+        ...prev,
+        waterLogs: [...prev.waterLogs, { date, liters: clamped }],
+      };
+    });
+  }, []);
+
+  const addWeightRecord = useCallback(
+    (record: Omit<WeightRecord, 'id'>) => {
+      const newRec: WeightRecord = {
+        ...record,
+        id: `wt_${Date.now()}`,
+      };
+      setDb((prev) => {
+        const filtered = prev.weightRecords.filter((w) => w.date !== record.date);
+        const sorted = [...filtered, newRec].sort((a, b) => a.date.localeCompare(b.date));
+        return {
+          ...prev,
+          weightRecords: sorted,
+          profile: {
+            ...prev.profile,
+            currentWeightKg: record.weightKg,
+            updatedAt: new Date().toISOString(),
+          },
+        };
+      });
+      toast('Weight check-in saved', 'success');
+    },
+    [toast]
+  );
+
+  const deleteWeightRecord = useCallback((id: string) => {
+    setDb((prev) => ({
+      ...prev,
+      weightRecords: prev.weightRecords.filter((w) => w.id !== id),
+    }));
+  }, []);
+
+  const addBodyMeasurement = useCallback(
+    (m: Omit<BodyMeasurement, 'id'>) => {
+      const rec: BodyMeasurement = { ...m, id: `bm_${Date.now()}` };
+      setDb((prev) => ({
+        ...prev,
+        bodyMeasurements: [...prev.bodyMeasurements.filter((x) => x.date !== m.date), rec].sort((a, b) =>
+          a.date.localeCompare(b.date)
+        ),
+      }));
+      toast('Body measurements saved', 'success');
+    },
+    [toast]
+  );
+
+  const addProgressPhoto = useCallback(
+    (photo: Omit<ProgressPhoto, 'id'>) => {
+      const rec: ProgressPhoto = { ...photo, id: `ph_${Date.now()}` };
+      setDb((prev) => ({
+        ...prev,
+        progressPhotos: [rec, ...prev.progressPhotos],
+      }));
+      toast('Progress photo saved locally', 'success');
+    },
+    [toast]
+  );
+
+  const deleteProgressPhoto = useCallback((id: string) => {
+    setDb((prev) => ({
+      ...prev,
+      progressPhotos: prev.progressPhotos.filter((p) => p.id !== id),
+    }));
+  }, []);
+
+  const addActivityRecord = useCallback(
+    (rec: Omit<ActivityRecord, 'id' | 'timestamp'>) => {
+      const entry: ActivityRecord = {
+        ...rec,
+        id: `act_${Date.now()}`,
+        timestamp: new Date().toISOString(),
+      };
+      setDb((prev) => ({
+        ...prev,
+        activityRecords: [entry, ...prev.activityRecords],
+      }));
+      toast(`${rec.modality} activity logged`, 'success');
+    },
+    [toast]
+  );
+
+  const deleteActivityRecord = useCallback((id: string) => {
+    setDb((prev) => ({
+      ...prev,
+      activityRecords: prev.activityRecords.filter((a) => a.id !== id),
+    }));
+  }, []);
+
+  const addCoreTrainerLog = useCallback(
+    (entry: Omit<CoreTrainerLog, 'id' | 'timestamp'>): { isNewPR: boolean; bestValue: number } => {
+      const now = new Date().toISOString();
+      const record: CoreTrainerLog = {
+        ...entry,
+        id: `ctl_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        timestamp: now,
+      };
+      const metric: 'seconds' | 'reps' = entry.mode === 'time' ? 'seconds' : 'reps';
+      const score = entry.mode === 'time' ? entry.durationSec : entry.repsCompleted;
+
+      const existingPR = db.coreTrainerPRs.find(
+        (p) => p.trainerId === entry.trainerId && p.variationId === entry.variationId
+      );
+      const isNewPR = score > 0 && (!existingPR || score > existingPR.bestValue);
+      const bestValue = isNewPR ? score : existingPR ? existingPR.bestValue : score;
+
+      setDb((prev) => {
+        const prevPR = prev.coreTrainerPRs.find(
+          (p) => p.trainerId === entry.trainerId && p.variationId === entry.variationId
+        );
+        let nextPRs = prev.coreTrainerPRs;
+        if (!prevPR && score > 0) {
+          nextPRs = [
+            ...prev.coreTrainerPRs,
+            {
+              trainerId: entry.trainerId,
+              variationId: entry.variationId,
+              variationName: entry.variationName,
+              metric,
+              bestValue: score,
+              achievedAt: now,
+            },
+          ];
+        } else if (prevPR && score > prevPR.bestValue) {
+          nextPRs = prev.coreTrainerPRs.map((p) =>
+            p.trainerId === entry.trainerId && p.variationId === entry.variationId
+              ? { ...p, bestValue: score, achievedAt: now }
+              : p
+          );
+        }
+        return {
+          ...prev,
+          coreTrainerLogs: [record, ...prev.coreTrainerLogs],
+          coreTrainerPRs: nextPRs,
+        };
+      });
+
+      if (isNewPR) {
+        playSound('achievement', db.settings.soundEnabled);
+        triggerHaptic([70, 40, 110], db.settings.vibrationEnabled);
+        toast(`New personal best: ${score} ${metric === 'seconds' ? 'sec' : 'reps'} (${entry.variationName})`, 'success');
+      } else {
+        playSound('set_complete', db.settings.soundEnabled);
+        triggerHaptic(50, db.settings.vibrationEnabled);
+        toast(`Saved ${entry.variationName}`, 'success');
+      }
+
+      return { isNewPR, bestValue };
+    },
+    [db.coreTrainerPRs, db.settings.soundEnabled, db.settings.vibrationEnabled, toast]
+  );
+
+  const deleteCoreTrainerLog = useCallback((id: string) => {
+    setDb((prev) => ({
+      ...prev,
+      coreTrainerLogs: prev.coreTrainerLogs.filter((l) => l.id !== id),
+    }));
+  }, []);
+
+  const setCoreDailyTarget = useCallback((trainerId: CoreTrainerId, value: number) => {
+    setDb((prev) => ({
+      ...prev,
+      coreDailyTargets: {
+        ...prev.coreDailyTargets,
+        [trainerId]: Math.max(5, Math.round(value)),
+      },
+    }));
+  }, []);
+
+  const updateCoreWeeklyScheduleDay = useCallback((dayNumber: number, updated: DailyScheduleDay) => {
+    setDb((prev) => ({
+      ...prev,
+      coreWeeklySchedule: prev.coreWeeklySchedule.map((d) => (d.dayNumber === dayNumber ? updated : d)),
+    }));
+    toast(`Day ${dayNumber} schedule saved`, 'success');
+  }, [toast]);
+
+  const resetCoreWeeklySchedule = useCallback(() => {
+    setDb((prev) => ({
+      ...prev,
+      coreWeeklySchedule: DEFAULT_WEEKLY_SCHEDULE.map((d) => ({ ...d, slots: d.slots.map((s) => ({ ...s })) })),
+    }));
+    toast('7-day routine reset to default');
+  }, [toast]);
+
+  const openAcademy = useCallback(() => {
+    setOpenAcademyRequest(true);
+    setActiveTab('workout');
+  }, []);
+
+  const updateAcademyProfile = useCallback((patch: Partial<CareerSelectionProfile>) => {
+    setDb((prev) => ({
+      ...prev,
+      academyProfile: {
+        ...prev.academyProfile,
+        ...patch,
+        updatedAt: new Date().toISOString(),
+      },
+    }));
+  }, []);
+
+  const toggleAcademyDayComplete = useCallback((dayKey: string) => {
+    setDb((prev) => {
+      const exists = prev.academyProfile.completedDayKeys.includes(dayKey);
+      return {
+        ...prev,
+        academyProfile: {
+          ...prev.academyProfile,
+          completedDayKeys: exists
+            ? prev.academyProfile.completedDayKeys.filter((k) => k !== dayKey)
+            : [...prev.academyProfile.completedDayKeys, dayKey],
+          updatedAt: new Date().toISOString(),
+        },
+      };
+    });
+  }, []);
+
+  const addSelectionStandard = useCallback(
+    (rec: Omit<SelectionStandardRecord, 'id'>) => {
+      const entry: SelectionStandardRecord = {
+        ...rec,
+        id: `std_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      };
+      setDb((prev) => ({
+        ...prev,
+        selectionStandards: [entry, ...prev.selectionStandards],
+      }));
+      toast('Selection standard saved', 'success');
+    },
+    [toast]
+  );
+
+  const updateSelectionStandard = useCallback((id: string, patch: Partial<SelectionStandardRecord>) => {
+    setDb((prev) => ({
+      ...prev,
+      selectionStandards: prev.selectionStandards.map((s) => (s.id === id ? { ...s, ...patch } : s)),
+    }));
+  }, []);
+
+  const deleteSelectionStandard = useCallback((id: string) => {
+    setDb((prev) => ({
+      ...prev,
+      selectionStandards: prev.selectionStandards.filter((s) => s.id !== id),
+    }));
+  }, []);
+
+  const addRunningRecord = useCallback(
+    (rec: Omit<RunningRecord, 'id' | 'timestamp'>) => {
+      const entry: RunningRecord = {
+        ...rec,
+        id: `run_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        timestamp: new Date().toISOString(),
+      };
+      const prevBest = db.runningRecords
+        .filter((r) => r.distanceM === rec.distanceM)
+        .reduce((best, r) => (r.durationSec < best ? r.durationSec : best), Infinity);
+      const isPR = rec.durationSec > 0 && rec.durationSec < prevBest;
+
+      setDb((prev) => ({
+        ...prev,
+        runningRecords: [entry, ...prev.runningRecords],
+      }));
+
+      if (isPR) {
+        playSound('achievement', db.settings.soundEnabled);
+        triggerHaptic([70, 40, 110], db.settings.vibrationEnabled);
+        toast(`New ${rec.distanceM}m running PR saved!`, 'success');
+      } else {
+        playSound('set_complete', db.settings.soundEnabled);
+        triggerHaptic(50, db.settings.vibrationEnabled);
+        toast(`Logged ${rec.distanceM}m run`, 'success');
+      }
+    },
+    [db.runningRecords, db.settings.soundEnabled, db.settings.vibrationEnabled, toast]
+  );
+
+  const deleteRunningRecord = useCallback((id: string) => {
+    setDb((prev) => ({
+      ...prev,
+      runningRecords: prev.runningRecords.filter((r) => r.id !== id),
+    }));
+  }, []);
+
+  const addMockTest = useCallback(
+    (test: Omit<MockTestResult, 'id' | 'timestamp'>) => {
+      const entry: MockTestResult = {
+        ...test,
+        id: `mock_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        timestamp: new Date().toISOString(),
+      };
+      setDb((prev) => ({
+        ...prev,
+        mockTests: [entry, ...prev.mockTests],
+      }));
+      playSound('workout_finish', db.settings.soundEnabled);
+      triggerHaptic([80, 40, 120], db.settings.vibrationEnabled);
+      toast(`Practice test saved (${test.passedCount}/${test.totalCount} targets met)`, 'success');
+    },
+    [db.settings.soundEnabled, db.settings.vibrationEnabled, toast]
+  );
+
+  const deleteMockTest = useCallback((id: string) => {
+    setDb((prev) => ({
+      ...prev,
+      mockTests: prev.mockTests.filter((m) => m.id !== id),
+    }));
+  }, []);
+
+  const openBodyGarage = useCallback(() => {
+    setOpenBodyGarageRequest(true);
+    setActiveTab('trainer');
+  }, []);
+
+  const saveAdaptiveAssessment = useCallback(
+    (patch: Partial<AdaptiveAssessment>, profilePatch?: Partial<UserProfile>) => {
+      setDb((prev) => {
+        const nextProfile: UserProfile = {
+          ...prev.profile,
+          ...(profilePatch || {}),
+          ...(patch.availableEquipment ? { equipment: patch.availableEquipment } : {}),
+          ...(patch.daysPerWeek ? { trainingDaysPerWeek: patch.daysPerWeek } : {}),
+          updatedAt: new Date().toISOString(),
+        };
+        const nextAssessment: AdaptiveAssessment = {
+          ...prev.adaptiveAssessment,
+          ...patch,
+          strength: {
+            ...prev.adaptiveAssessment.strength,
+            ...(patch.strength || {}),
+          },
+          completed: true,
+          updatedAt: new Date().toISOString(),
+        };
+        const updatedDb: DatabaseState = {
+          ...prev,
+          profile: nextProfile,
+          adaptiveAssessment: nextAssessment,
+        };
+        return {
+          ...updatedDb,
+          adaptiveSchedule: generateAdaptiveSchedule(updatedDb),
+        };
+      });
+      toast('Body Garage assessment saved & adaptive schedule rebuilt', 'success');
+    },
+    [toast]
+  );
+
+  const regenerateAdaptiveSchedule = useCallback(
+    (silent = false) => {
+      setDb((prev) => ({
+        ...prev,
+        adaptiveSchedule: generateAdaptiveSchedule(prev),
+      }));
+      if (!silent) toast('Adaptive 7-day schedule updated from latest recovery & logs', 'success');
+    },
+    [toast]
+  );
+
+  const recordExerciseFeedback = useCallback(
+    (
+      entry: Omit<ExerciseFeedbackRecord, 'id' | 'timestamp' | 'nextActionSummary' | 'nextWeightKg' | 'nextReps'>
+    ): ExerciseFeedbackRecord | null => {
+      const ex = getExerciseById(entry.exerciseId);
+      if (!ex) return null;
+      const outcome = computeImmediateFeedbackOutcome(entry, ex, db.adaptiveAssessment.programId);
+      const record: ExerciseFeedbackRecord = {
+        ...entry,
+        ...outcome,
+        id: `fb_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        timestamp: new Date().toISOString(),
+      };
+
+      setDb((prev) => {
+        const nextFeedback = [record, ...prev.exerciseFeedback];
+        const nextDb: DatabaseState = {
+          ...prev,
+          exerciseFeedback: nextFeedback,
+        };
+        // Preserve previously completed exercise flags for the same date
+        const prevDay = prev.adaptiveSchedule.find((d) => d.date === entry.date);
+        const completedIds = new Set(
+          prevDay ? prevDay.exercises.filter((e) => e.completed).map((e) => e.exerciseId) : []
+        );
+        completedIds.add(entry.exerciseId);
+
+        // Immediately recompute upcoming schedule from recorded feedback!
+        const rebuilt = generateAdaptiveSchedule(nextDb);
+        const adjusted = rebuilt.map((day) => {
+          if (day.date !== entry.date) return day;
+          return {
+            ...day,
+            exercises: day.exercises.map((e) =>
+              completedIds.has(e.exerciseId) ? { ...e, completed: true } : e
+            ),
+          };
+        });
+        return {
+          ...nextDb,
+          adaptiveSchedule: adjusted,
+        };
+      });
+
+      if (entry.painReported) {
+        toast(`Safety pause active for ${ex.name} — next load reduced`, 'warning');
+      } else {
+        toast(`Feedback saved: ${outcome.nextActionSummary}`, 'success');
+      }
+      return record;
+    },
+    [db.adaptiveAssessment.programId, toast]
+  );
+
+  const markAdaptiveDayCompleted = useCallback((dateISO: string, sessionId?: string) => {
+    setDb((prev) => ({
+      ...prev,
+      adaptiveSchedule: prev.adaptiveSchedule.map((day) =>
+        day.date === dateISO
+          ? { ...day, status: 'completed', completedSessionId: sessionId || day.completedSessionId }
+          : day
+      ),
+    }));
+  }, []);
+
+  const addAdaptiveCoachMessage = useCallback((msg: Omit<AdaptiveCoachMessage, 'id' | 'timestamp'>) => {
+    const entry: AdaptiveCoachMessage = {
+      ...msg,
+      id: `acm_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      timestamp: new Date().toISOString(),
+    };
+    setDb((prev) => ({
+      ...prev,
+      adaptiveCoachMessages: [...prev.adaptiveCoachMessages.slice(-40), entry],
+    }));
+  }, []);
+
+  const clearAdaptiveCoachMessages = useCallback(() => {
+    setDb((prev) => ({ ...prev, adaptiveCoachMessages: [] }));
+  }, []);
+
+  const replaceAdaptiveExercise = useCallback(
+    (dateISO: string, oldExerciseId: string, newExerciseId: string, reason: string, rememberPreference = false) => {
+      const oldEx = getExerciseById(oldExerciseId);
+      const newEx = getExerciseById(newExerciseId);
+      if (!oldEx || !newEx) return;
+
+      setDb((prev) => {
+        const program = ADAPTIVE_PROGRAMS[prev.adaptiveAssessment.programId] || ADAPTIVE_PROGRAMS.muscle_building;
+        const recoveryMap = computeMuscleRecoveryMap(prev.workoutSessions, prev.exerciseFeedback, prev.coreTrainerLogs);
+        const subMap = computeSubMuscleRecoveryMap(
+          prev.workoutSessions,
+          prev.exerciseFeedback,
+          prev.coreTrainerLogs,
+          prev.muscleSoreness
+        );
+
+        const nextSchedule = prev.adaptiveSchedule.map((day) => {
+          if (day.date !== dateISO) return day;
+          const nextExercises = day.exercises.map((item) => {
+            if (item.exerciseId !== oldExerciseId) return item;
+            const replaced = computeAdaptivePrescription(
+              newEx,
+              item.role,
+              program,
+              prev.profile,
+              prev.adaptiveAssessment,
+              prev.workoutSessions,
+              prev.exerciseFeedback,
+              recoveryMap,
+              oldEx.name,
+              subMap
+            );
+            return { ...replaced, replacedFromName: oldEx.name };
+          });
+          return { ...day, status: 'adjusted' as const, exercises: nextExercises };
+        });
+
+        const swapLog: ExerciseSwapLogEntry = {
+          id: `swp_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+          date: dateISO,
+          fromId: oldEx.id,
+          fromName: oldEx.name,
+          toId: newEx.id,
+          toName: newEx.name,
+          reason,
+        };
+
+        const nextPrefs = { ...prev.exercisePreferences };
+        if (rememberPreference) {
+          nextPrefs[oldEx.id] = {
+            ...(nextPrefs[oldEx.id] || {}),
+            preferredSubstituteId: newEx.id,
+            lastReplacedAt: new Date().toISOString(),
+          };
+        }
+
+        return {
+          ...prev,
+          adaptiveSchedule: nextSchedule,
+          exercisePreferences: nextPrefs,
+          exerciseSwapsLog: [swapLog, ...prev.exerciseSwapsLog].slice(0, 60),
+        };
+      });
+      toast(`Replaced ${oldEx.name} with ${newEx.name}`, 'success');
+    },
+    [toast]
+  );
+
+  const skipAdaptiveExercise = useCallback(
+    (dateISO: string, exerciseId: string) => {
+      setDb((prev) => ({
+        ...prev,
+        adaptiveSchedule: prev.adaptiveSchedule.map((day) =>
+          day.date !== dateISO
+            ? day
+            : {
+                ...day,
+                status: 'adjusted' as const,
+                exercises: day.exercises.map((ex) =>
+                  ex.exerciseId === exerciseId ? { ...ex, skipped: !ex.skipped } : ex
+                ),
+              }
+        ),
+      }));
+      toast('Updated exercise status for today');
+    },
+    [toast]
+  );
+
+  const adjustAdaptiveWeight = useCallback((dateISO: string, exerciseId: string, newWeightKg: number) => {
+    const cleanWeight = Math.max(0, Math.round(newWeightKg * 2) / 2);
+    setDb((prev) => ({
+      ...prev,
+      adaptiveSchedule: prev.adaptiveSchedule.map((day) =>
+        day.date !== dateISO
+          ? day
+          : {
+              ...day,
+              exercises: day.exercises.map((ex) =>
+                ex.exerciseId === exerciseId
+                  ? { ...ex, recommendedWeightKg: cleanWeight, manualWeightOverrideKg: cleanWeight }
+                  : ex
+              ),
+            }
+      ),
+    }));
+  }, []);
+
+  const setMuscleSoreness = useCallback(
+    (muscleKey: string, level: 0 | 1 | 2 | 3) => {
+      setDb((prev) => {
+        const nextSoreness = { ...prev.muscleSoreness };
+        if (level === 0) {
+          delete nextSoreness[muscleKey];
+        } else {
+          nextSoreness[muscleKey] = { level, reportedAt: new Date().toISOString() };
+        }
+        const updatedDb: DatabaseState = { ...prev, muscleSoreness: nextSoreness };
+        return {
+          ...updatedDb,
+          adaptiveSchedule: generateAdaptiveSchedule(updatedDb),
+        };
+      });
+      toast(
+        level === 0
+          ? `${muscleKey} soreness cleared`
+          : `${muscleKey} soreness logged (${level}/3) — recovery updated`,
+        level >= 2 ? 'warning' : 'neutral'
+      );
+    },
+    [toast]
+  );
+
+  const toggleQuickEquipment = useCallback(
+    (equipment: EquipmentType) => {
+      setDb((prev) => {
+        const current = prev.adaptiveAssessment.availableEquipment;
+        const exists = current.includes(equipment);
+        const nextEquip = exists
+          ? current.filter((e) => e !== equipment)
+          : [...current, equipment];
+        const safeEquip: EquipmentType[] = nextEquip.length > 0 ? nextEquip : ['Bodyweight'];
+        const updatedDb: DatabaseState = {
+          ...prev,
+          profile: { ...prev.profile, equipment: safeEquip },
+          adaptiveAssessment: {
+            ...prev.adaptiveAssessment,
+            availableEquipment: safeEquip,
+            updatedAt: new Date().toISOString(),
+          },
+        };
+        return {
+          ...updatedDb,
+          adaptiveSchedule: generateAdaptiveSchedule(updatedDb),
+        };
+      });
+      toast(`Updated available equipment: ${equipment}`);
+    },
+    [toast]
+  );
+
+  const updateNotificationSettings = useCallback((patch: Partial<NotificationSettings>) => {
+    setDb((prev) => ({
+      ...prev,
+      notificationSettings: { ...prev.notificationSettings, ...patch },
+    }));
+  }, []);
+
+  const dismissSmartReminder = useCallback((id: string) => {
+    setDb((prev) => ({
+      ...prev,
+      notificationSettings: {
+        ...prev.notificationSettings,
+        dismissedIds: Array.from(new Set([...prev.notificationSettings.dismissedIds, id])).slice(-80),
+      },
+    }));
+  }, []);
+
+  const saveGeminiPlanProposal = useCallback((proposal: GeminiPlanProposal) => {
+    setDb((prev) => ({
+      ...prev,
+      aiPlanProposals: [proposal, ...prev.aiPlanProposals.filter((p) => p.id !== proposal.id)].slice(0, 20),
+      lastAiSyncAt: new Date().toISOString(),
+    }));
+  }, []);
+
+  const approveGeminiPlanProposal = useCallback(
+    (proposalId: string) => {
+      const today = todayISO();
+      let appliedTitle = '';
+      setDb((prev) => {
+        const proposal = prev.aiPlanProposals.find((p) => p.id === proposalId);
+        if (!proposal) return prev;
+        appliedTitle = proposal.title;
+
+        const mappedExercises = proposal.exercises
+          .map((rec, idx) => {
+            const ex = getExerciseById(rec.exerciseId);
+            if (!ex) return null;
+            const subInfo = getSubMusclesForExercise(ex);
+            const nums = (rec.repRange || ex.defaultReps).match(/\d+/g)?.map(Number) || [8, 12];
+            const minRep = nums[0] || 8;
+            const maxRep = nums[1] || minRep;
+            const lastFb = prev.exerciseFeedback.find((f) => f.exerciseId === ex.id);
+            const role: 'compound' | 'secondary' | 'isolation' | 'core' | 'conditioning' =
+              ex.primaryMuscle === 'Abs'
+                ? 'core'
+                : ex.equipment === 'Cardio' || ex.equipment === 'Mobility' || ex.equipment === 'Stretching'
+                ? 'conditioning'
+                : idx === 0
+                ? 'compound'
+                : idx <= 2
+                ? 'secondary'
+                : 'isolation';
+
+            return {
+              exerciseId: ex.id,
+              exerciseName: ex.name,
+              primaryMuscle: ex.primaryMuscle,
+              secondaryMuscles: ex.secondaryMuscles,
+              targetSubMuscles: subInfo.primary,
+              equipment: ex.equipment,
+              role,
+              sets: rec.sets,
+              repRange: rec.repRange,
+              targetRepsMin: minRep,
+              targetRepsMax: maxRep,
+              recommendedWeightKg: rec.recommendedWeightKg,
+              restSec: rec.restSec,
+              targetRir: 2,
+              tempo: ex.tempo,
+              startingWeightBasis: 'Gemini AI Trainer approved prescription based on your logged records and recovery.',
+              progressionAction: rec.progressionStatus,
+              progressionReason: rec.reason,
+              previousSessionSummary: lastFb
+                ? `${lastFb.date}: ${lastFb.actualWeightKg}kg × ${lastFb.completedSets}×${lastFb.completedReps} (${lastFb.difficultyRating}/5)`
+                : 'No prior feedback logged.',
+              nextTargetLabel: `${rec.sets}×${rec.repRange}${rec.recommendedWeightKg > 0 ? ` @ ${rec.recommendedWeightKg}kg` : ''}`,
+              preStartCues: ex.execution.slice(0, 3),
+            };
+          })
+          .filter((item): item is NonNullable<typeof item> => item !== null);
+
+        if (mappedExercises.length === 0) return prev;
+
+        const muscleGroups = Array.from(new Set(mappedExercises.map((e) => e.primaryMuscle)));
+        const warnings = proposal.safetyNotice ? [proposal.safetyNotice] : [];
+        const existingTodayIdx = prev.adaptiveSchedule.findIndex((d) => d.date === today);
+        const updatedWorkout = {
+          id: existingTodayIdx >= 0 ? prev.adaptiveSchedule[existingTodayIdx].id : `ai_day_${today}`,
+          date: today,
+          dayIndex: existingTodayIdx >= 0 ? prev.adaptiveSchedule[existingTodayIdx].dayIndex : 0,
+          programId: prev.adaptiveAssessment.programId,
+          title: proposal.title,
+          focusLabel: proposal.focusLabel,
+          isRecoveryDay: false,
+          estimatedMinutes: proposal.estimatedMinutes,
+          muscleGroups,
+          exercises: mappedExercises,
+          coachBriefing: proposal.coachRationale,
+          recoveryWarnings: warnings,
+          status: 'adjusted' as const,
+          generatedAt: proposal.generatedAt,
+        };
+
+        const nextSchedule =
+          existingTodayIdx >= 0
+            ? prev.adaptiveSchedule.map((d, i) => (i === existingTodayIdx ? updatedWorkout : d))
+            : [updatedWorkout, ...prev.adaptiveSchedule].slice(0, 7);
+
+        return {
+          ...prev,
+          adaptiveSchedule: nextSchedule,
+          aiPlanProposals: prev.aiPlanProposals.map((p) =>
+            p.id === proposalId ? { ...p, status: 'approved' as const, appliedDate: today } : p
+          ),
+          lastAiSyncAt: new Date().toISOString(),
+        };
+      });
+
+      if (appliedTitle) {
+        toast(`Applied "${appliedTitle}" to today's workout`, 'success');
+      }
+    },
+    [toast]
+  );
+
+  const dismissGeminiPlanProposal = useCallback(
+    (proposalId: string) => {
+      setDb((prev) => ({
+        ...prev,
+        aiPlanProposals: prev.aiPlanProposals.map((p) =>
+          p.id === proposalId ? { ...p, status: 'dismissed' as const } : p
+        ),
+      }));
+      toast('AI plan suggestion dismissed');
+    },
+    [toast]
+  );
+
+  const saveGeminiReport = useCallback((report: GeminiFitnessReportRecord) => {
+    setDb((prev) => ({
+      ...prev,
+      latestAiReport: report,
+      lastAiSyncAt: new Date().toISOString(),
+    }));
+  }, []);
+
+  const replaceDatabase = useCallback(
+    (next: DatabaseState) => {
+      setDb(next);
+      toast('Backup restored successfully', 'success');
+    },
+    [toast]
+  );
+
+  const markBackupCompleted = useCallback(() => {
+    setDb((prev) => ({ ...prev, lastBackupAt: new Date().toISOString() }));
+    toast('Backup file downloaded', 'success');
+  }, [toast]);
+
+  const resetAllData = useCallback(() => {
+    const fresh = clearDatabaseStorage();
+    setDb(fresh);
+    toast('All local data cleared', 'warning');
+  }, [toast]);
+
+  const value: AppContextValue = {
+    db,
+    activeTab,
+    setActiveTab,
+    showSettings,
+    setShowSettings,
+    showOnboarding,
+    setShowOnboarding,
+    showMentor,
+    mentorInit,
+    openMentor,
+    closeMentor,
+    trainerDraft,
+    launchTrainerWithWorkout,
+    clearTrainerDraft,
+    nutritionTargets,
+    allFoods,
+    updateProfile,
+    updateSettings,
+    addWorkoutSession,
+    deleteWorkoutSession,
+    addFoodLog,
+    deleteFoodLog,
+    addCustomFood,
+    applyMealTemplateEntries,
+    setWaterForDate,
+    addWeightRecord,
+    deleteWeightRecord,
+    addBodyMeasurement,
+    addProgressPhoto,
+    deleteProgressPhoto,
+    addActivityRecord,
+    deleteActivityRecord,
+    addCoreTrainerLog,
+    deleteCoreTrainerLog,
+    setCoreDailyTarget,
+    updateCoreWeeklyScheduleDay,
+    resetCoreWeeklySchedule,
+    activeCoreTrainerId,
+    setActiveCoreTrainerId,
+    openAcademyRequest,
+    setOpenAcademyRequest,
+    openAcademy,
+    updateAcademyProfile,
+    toggleAcademyDayComplete,
+    addSelectionStandard,
+    updateSelectionStandard,
+    deleteSelectionStandard,
+    addRunningRecord,
+    deleteRunningRecord,
+    addMockTest,
+    deleteMockTest,
+    saveAdaptiveAssessment,
+    regenerateAdaptiveSchedule,
+    recordExerciseFeedback,
+    markAdaptiveDayCompleted,
+    addAdaptiveCoachMessage,
+    clearAdaptiveCoachMessages,
+    openBodyGarageRequest,
+    setOpenBodyGarageRequest,
+    openBodyGarage,
+    replaceAdaptiveExercise,
+    skipAdaptiveExercise,
+    adjustAdaptiveWeight,
+    setMuscleSoreness,
+    toggleQuickEquipment,
+    updateNotificationSettings,
+    dismissSmartReminder,
+    saveGeminiPlanProposal,
+    approveGeminiPlanProposal,
+    dismissGeminiPlanProposal,
+    saveGeminiReport,
+    replaceDatabase,
+    markBackupCompleted,
+    resetAllData,
+    toast,
+    toasts,
+    dismissToast,
+    storageError,
+  };
+
+  return <AppContext.Provider value={value}>{children}</AppContext.Provider>;
+}
+
+export function useApp() {
+  const ctx = useContext(AppContext);
+  if (!ctx) throw new Error('useApp must be used inside AppProvider');
+  return ctx;
+}

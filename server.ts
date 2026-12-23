@@ -381,6 +381,7 @@ async function startServer() {
 
   // Mentor coaching & supervision chat with Google Search video grounding
   app.post('/api/mentor/chat', async (req: Request, res: Response) => {
+    if (!checkRateLimit(req, res)) return;
     if (!process.env.GEMINI_API_KEY) {
       res.status(503).json({
         error: 'Gemini API key is not configured yet. Please check Settings > Secrets.',
@@ -453,6 +454,7 @@ async function startServer() {
 
   // Dedicated exercise / topic video tutorial finder using Google Search grounding
   app.post('/api/mentor/videos', async (req: Request, res: Response) => {
+    if (!checkRateLimit(req, res)) return;
     if (!process.env.GEMINI_API_KEY) {
       res.status(503).json({
         error: 'Gemini API key is not configured yet. Please check Settings > Secrets.',
@@ -498,6 +500,7 @@ async function startServer() {
 
   // Smart exact-match workout video search (YouTube Data API v3 -> Gemini grounded -> YouTube search fallback)
   app.post('/api/videos/search', async (req: Request, res: Response) => {
+    if (!checkRateLimit(req, res)) return;
     const body = req.body as {
       exerciseName?: unknown;
       muscleGroup?: unknown;

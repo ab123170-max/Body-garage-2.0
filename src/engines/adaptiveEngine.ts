@@ -25,6 +25,7 @@ import {
   getSubMusclesForExercise,
 } from './muscleIntelligence';
 import { SubMuscleId, SubMuscleRecoverySnapshot } from '../types/fitness';
+import { getTempoForExerciseWithDb } from './tempoEngine';
 
 export interface AdaptiveProgramSpec {
   id: AdaptiveProgramId;
@@ -1341,6 +1342,21 @@ export function answerTrainerDeterministically(question: string, db: DatabaseSta
   const recovery = computeMuscleRecoveryMap(db.workoutSessions, db.exerciseFeedback, db.coreTrainerLogs);
   const weekly = buildAdaptiveReport(db, 'weekly');
   const todayPlan = db.adaptiveSchedule[0];
+
+  if (q.includes('tempo') || q.includes('speed') || q.includes('slow') || q.includes('fast') || q.includes('how quickly')) {
+    const matched = EXERCISES.find((ex) => q.includes(ex.name.toLowerCase()) || (q.includes('hammer') && ex.id === 'db_hammer_curl') || (q.includes('curl') && ex.id === 'db_bicep_curl') || (q.includes('squat') && ex.id === 'bb_back_squat') || (q.includes('pulldown') && ex.id === 'lat_pulldown') || (q.includes('shoulder press') && ex.id === 'db_shoulder_press') || (q.includes('chest press') && ex.id === 'machine_chest_press'));
+    if (matched) {
+      const { spec, recoveryZone } = getTempoForExerciseWithDb(matched, db);
+      return `**${matched.name} — Movement Speed Guidance**\n• Tempo: **${spec.notation}** (${spec.concentricSec}s lift · ${spec.topPauseSec}s hold · ${spec.eccentricSec}s lower · ${spec.bottomPauseSec}s reset)\n• Recovery Zone: **${recoveryZone}**\n• Goal Mode: ${spec.goalMode}\n\n${spec.rationale}\n\nSafety rule: ${spec.safetyCue} Open the **Rep Tempo** tab to practice every rep with synchronized voice and visual pacing.`;
+    }
+    const defaults = [
+      'Hammer Curl / Biceps Curl: **2-1-3-0** (2s lift, 1s hold, 3s lower)',
+      'Chest Press: **2-0-3-0**',
+      'Shoulder Press / Squat: **2-0-2-0**',
+      'Lat Pulldown: **2-1-2-0**',
+    ];
+    return `Here are starting tempos tailored by exercise (adjusted automatically in the **Rep Tempo** tab for your goal & recovery):\n• ${defaults.join('\n• ')}\n\nI do not recommend ultra-slow reps for everything — strength and athletic power benefit from crisp controlled lifts, while hypertrophy uses steady lowering without swinging.`;
+  }
 
   if (q.includes('plateau') || q.includes('stuck')) {
     if (weekly.plateaus.length === 0) {

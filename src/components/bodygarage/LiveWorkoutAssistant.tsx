@@ -14,6 +14,7 @@ import {
   Play,
   Plus,
   SkipForward,
+  Timer,
   Video,
   X,
 } from 'lucide-react';
@@ -36,6 +37,8 @@ import { StickmanAnimator } from '../StickmanAnimator';
 import { ExerciseVideoModal } from '../ExerciseVideoPlayer';
 import { VideoSearchTarget } from '../../engines/videoSearch';
 import { SubstitutionModal } from './SubstitutionModal';
+import { RepTempoCoach } from './RepTempoCoach';
+import { ModalSheet } from '../ui/Primitives';
 
 interface SetFeedbackDraft {
   weightKg: number;
@@ -87,6 +90,7 @@ export function LiveWorkoutAssistant({ workout, resumeDraft, onExit, onFinished 
   const [showEquipBar, setShowEquipBar] = useState(false);
   const [videoTarget, setVideoTarget] = useState<VideoSearchTarget | null>(null);
   const [swapTargetEx, setSwapTargetEx] = useState<Exercise | null>(null);
+  const [showTempoCoach, setShowTempoCoach] = useState(false);
 
   const [skippedIds, setSkippedIds] = useState<Record<string, boolean>>(resumeDraft?.skippedIds ?? {});
   const [setsByEx, setSetsByEx] = useState<Record<string, SetFeedbackDraft[]>>(() => {
@@ -575,6 +579,12 @@ export function LiveWorkoutAssistant({ workout, resumeDraft, onExit, onFinished 
             {showDemo ? 'Hide Demo' : 'Show Demo'}
           </button>
           <button
+            onClick={() => setShowTempoCoach(true)}
+            className="min-h-[44px] px-3.5 rounded-xl border border-orange-500/40 bg-orange-600/10 text-orange-700 dark:text-orange-300 text-xs font-bold flex items-center gap-1.5"
+          >
+            <Timer className="w-3.5 h-3.5" /> Tempo Coach
+          </button>
+          <button
             onClick={() =>
               setVideoTarget({
                 exerciseName: currentRx.exerciseName,
@@ -880,6 +890,16 @@ export function LiveWorkoutAssistant({ workout, resumeDraft, onExit, onFinished 
         target={videoTarget}
         autoPlayFirst
       />
+
+      {/* Synchronized Rep Tempo Coach Modal */}
+      <ModalSheet
+        open={showTempoCoach}
+        onClose={() => setShowTempoCoach(false)}
+        title={`Tempo Coach · ${currentRx.exerciseName}`}
+        maxWidth="max-w-4xl"
+      >
+        <RepTempoCoach initialExerciseId={currentRx.exerciseId} compactModal />
+      </ModalSheet>
     </div>
   );
 }

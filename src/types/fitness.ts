@@ -827,6 +827,201 @@ export interface AthleteProfileMeta {
   updatedAt: string;
 }
 
+export interface MuscleFatigueLog {
+  id: string;
+  date: string; // YYYY-MM-DD
+  timestamp: string;
+  muscleId: string; // One of the 18 anatomy muscle keys
+  exerciseId?: string;
+  fatigueRating: number; // 1–10
+  sorenessRating: number; // 1–10
+  difficultyRating: number; // 1–10
+  painReported: boolean;
+  performanceTrend: 'better' | 'same' | 'lower';
+  sleepQuality?: 'poor' | 'fair' | 'good';
+  hydrationGood?: boolean;
+  nutritionGood?: boolean;
+  notes?: string;
+}
+
+export interface CalibrationRecord {
+  id: string;
+  exerciseId: string;
+  date: string; // YYYY-MM-DD
+  timestamp: string;
+  recommendedWeightKg: number;
+  overrideWeightKg?: number;
+  sets: number;
+  repRange: string;
+  restSec: number;
+  targetEffort: string;
+  outcome: 'too_easy' | 'manageable' | 'very_difficult';
+  completedAllReps: boolean;
+  painReported: boolean;
+  progressionPlan: string[];
+}
+
+export type TempoGoalMode = 'hypertrophy' | 'strength' | 'endurance' | 'power' | 'rehab';
+
+export type TempoPhaseKey = 'concentric' | 'top_pause' | 'eccentric' | 'bottom_pause';
+
+export interface TempoPreferences {
+  voiceEnabled: boolean;
+  soundEnabled: boolean;
+  vibrationEnabled: boolean;
+  muted: boolean;
+  speedMultiplier: number; // e.g., 0.75, 1, 1.25, 1.5
+}
+
+export interface TempoSessionLog {
+  id: string;
+  date: string; // YYYY-MM-DD
+  timestamp: string;
+  exerciseId: string;
+  exerciseName: string;
+  goalMode: TempoGoalMode;
+  targetTempoNotation: string; // e.g., "2-1-3-0"
+  targetRepSec: number;
+  completedReps: number;
+  confirmedManualReps: number;
+  avgActualRepSec?: number;
+  consistencyPct: number; // 0-100 pacing consistency estimate
+  difficultyRating: number; // 1-10
+  speedMultiplier: number;
+  formHeldClean: boolean;
+  controlLostReported: boolean;
+  notes?: string;
+}
+
+export type SopStageId =
+  | 'welcome'
+  | 'profile'
+  | 'assessment'
+  | 'goals'
+  | 'program'
+  | 'equipment'
+  | 'schedule'
+  | 'diet_recovery'
+  | 'first_workout'
+  | 'daily_execution'
+  | 'weekly_evaluation';
+
+export type SopStageStatus = 'pending' | 'completed' | 'skipped';
+
+export interface SopProgressState {
+  currentStageId: SopStageId;
+  stageStatuses: Record<SopStageId, SopStageStatus>;
+  dailyChecklistByDate: Record<string, Record<number, boolean>>; // YYYY-MM-DD -> step 1..14
+  beginnerMode: boolean;
+  audioEnabled: boolean;
+  lastUpdatedAt: string;
+}
+
+export type RoutineCategory =
+  | 'fitness'
+  | 'workout'
+  | 'meal'
+  | 'hydration'
+  | 'walking'
+  | 'recovery'
+  | 'sleep'
+  | 'evaluation'
+  | 'personal';
+
+export type AlarmSoundId =
+  | 'wake_siren'
+  | 'workout_pulse'
+  | 'meal_chime'
+  | 'water_drop'
+  | 'sleep_bell'
+  | 'gentle_ping';
+
+export type RoutineActionTarget =
+  | 'today_workout'
+  | 'nutrition_log'
+  | 'water_tracker'
+  | 'muscle_recovery'
+  | 'rep_tempo'
+  | 'daily_sop'
+  | 'reports'
+  | 'none';
+
+export interface RoutineItem {
+  id: string;
+  title: string;
+  description: string;
+  timeHHMM: string; // e.g., "06:30" (local wall-clock time — safe across timezone/DST)
+  durationMin: number;
+  category: RoutineCategory;
+  enabled: boolean;
+  alarmEnabled: boolean;
+  repeatDays: number[]; // 0=Sun..6=Sat
+  soundId: AlarmSoundId;
+  actionTarget: RoutineActionTarget;
+  // Optional food / hydration metadata
+  plannedFood?: string;
+  servingLabel?: string;
+  estimatedCalories?: number;
+  mealSlot?: 'Breakfast' | 'Lunch' | 'Dinner' | 'Snacks';
+  waterMlSuggestion?: number;
+  isSummaryAlert?: boolean;
+  isUserEdited?: boolean;
+}
+
+export interface RoutineCompletionRecord {
+  date: string; // YYYY-MM-DD
+  itemId: string;
+  status: 'completed' | 'skipped' | 'missed';
+  timestamp: string;
+  note?: string;
+}
+
+export interface RoutineSnoozeRecord {
+  date: string;
+  itemId: string;
+  snoozedUntilISO: string;
+  snoozeCount: number;
+}
+
+export interface RoutineFollowUpRecord {
+  date: string;
+  itemId: string;
+  triggerAtISO: string;
+  sent: boolean;
+}
+
+export interface RoutinePreferences {
+  alarmsMasterEnabled: boolean;
+  wakeTimeHHMM: string;
+  bedTimeHHMM: string;
+  workStartHHMM: string;
+  workEndHHMM: string;
+  workoutTimeHHMM: string;
+  includeMorningCardio: boolean;
+  includeEveningWalk: boolean;
+  includeSnacks: boolean;
+  alarmVolume: number; // 0.0 - 1.0
+  voiceEnabled: boolean;
+  vibrationEnabled: boolean;
+  snoozeMinutes: number; // e.g., 5, 10, 15
+  followUpIntervalMin: number; // e.g., 15, 20, 30
+  quietHoursEnabled: boolean;
+  quietStartHHMM: string;
+  quietEndHHMM: string;
+  categoryEnabled: Record<RoutineCategory, boolean>;
+  generatedFromProfileAt?: string;
+}
+
+export interface RoutineAutomationState {
+  preferences: RoutinePreferences;
+  items: RoutineItem[];
+  completions: RoutineCompletionRecord[];
+  snoozes: RoutineSnoozeRecord[];
+  followUps: RoutineFollowUpRecord[];
+  firedKeys: string[]; // Dedup keys: YYYY-MM-DD|HH:MM|itemId
+  lastGeneratedWeekISO?: string;
+  weeklyNote?: string;
+}
 
 export interface DatabaseState {
   schemaVersion: number;
@@ -865,6 +1060,12 @@ export interface DatabaseState {
   performanceRecords: PerformanceRecord[];
   recoveryRecords: RecoveryRecord[];
   weeklyAnalytics: WeeklyAnalyticsRecord[];
+  muscleFatigueLogs: MuscleFatigueLog[];
+  calibrationRecords: CalibrationRecord[];
+  tempoLogs: TempoSessionLog[];
+  tempoPreferences: TempoPreferences;
+  sopProgress: SopProgressState;
+  routineState: RoutineAutomationState;
   activeWorkoutDraft?: ActiveWorkoutDraft;
   lastBackupAt?: string;
 }

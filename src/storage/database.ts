@@ -9,7 +9,76 @@ import { todayISO } from '../engines/science';
 import { DEFAULT_CORE_DAILY_TARGETS, DEFAULT_WEEKLY_SCHEDULE } from '../data/coreTrainers';
 
 const STORAGE_KEY = 'musclemania_db_v1';
-const CURRENT_SCHEMA_VERSION = 7;
+const CURRENT_SCHEMA_VERSION = 11;
+
+export const DEFAULT_ROUTINE_PREFERENCES: DatabaseState['routineState']['preferences'] = {
+  alarmsMasterEnabled: true,
+  wakeTimeHHMM: '06:30',
+  bedTimeHHMM: '22:30',
+  workStartHHMM: '09:00',
+  workEndHHMM: '17:00',
+  workoutTimeHHMM: '17:30',
+  includeMorningCardio: false,
+  includeEveningWalk: true,
+  includeSnacks: true,
+  alarmVolume: 0.85,
+  voiceEnabled: true,
+  vibrationEnabled: true,
+  snoozeMinutes: 10,
+  followUpIntervalMin: 20,
+  quietHoursEnabled: true,
+  quietStartHHMM: '23:00',
+  quietEndHHMM: '06:00',
+  categoryEnabled: {
+    fitness: true,
+    workout: true,
+    meal: true,
+    hydration: true,
+    walking: true,
+    recovery: true,
+    sleep: true,
+    evaluation: true,
+    personal: true,
+  },
+};
+
+export const DEFAULT_ROUTINE_STATE: DatabaseState['routineState'] = {
+  preferences: DEFAULT_ROUTINE_PREFERENCES,
+  items: [],
+  completions: [],
+  snoozes: [],
+  followUps: [],
+  firedKeys: [],
+};
+
+export const DEFAULT_SOP_PROGRESS: DatabaseState['sopProgress'] = {
+  currentStageId: 'welcome',
+  stageStatuses: {
+    welcome: 'pending',
+    profile: 'pending',
+    assessment: 'pending',
+    goals: 'pending',
+    program: 'pending',
+    equipment: 'pending',
+    schedule: 'pending',
+    diet_recovery: 'pending',
+    first_workout: 'pending',
+    daily_execution: 'pending',
+    weekly_evaluation: 'pending',
+  },
+  dailyChecklistByDate: {},
+  beginnerMode: false,
+  audioEnabled: false,
+  lastUpdatedAt: new Date().toISOString(),
+};
+
+export const DEFAULT_TEMPO_PREFERENCES: DatabaseState['tempoPreferences'] = {
+  voiceEnabled: true,
+  soundEnabled: true,
+  vibrationEnabled: true,
+  muted: false,
+  speedMultiplier: 1,
+};
 
 export const DEFAULT_ATHLETE_PROFILE_META: DatabaseState['athleteProfileMeta'] = {
   athleteCategory: 'muscle_building',
@@ -140,6 +209,26 @@ export function createInitialDatabase(): DatabaseState {
     performanceRecords: [],
     recoveryRecords: [],
     weeklyAnalytics: [],
+    muscleFatigueLogs: [],
+    calibrationRecords: [],
+    tempoLogs: [],
+    tempoPreferences: { ...DEFAULT_TEMPO_PREFERENCES },
+    sopProgress: {
+      ...DEFAULT_SOP_PROGRESS,
+      stageStatuses: { ...DEFAULT_SOP_PROGRESS.stageStatuses },
+      dailyChecklistByDate: {},
+    },
+    routineState: {
+      preferences: {
+        ...DEFAULT_ROUTINE_PREFERENCES,
+        categoryEnabled: { ...DEFAULT_ROUTINE_PREFERENCES.categoryEnabled },
+      },
+      items: [],
+      completions: [],
+      snoozes: [],
+      followUps: [],
+      firedKeys: [],
+    },
   };
 }
 
@@ -222,6 +311,63 @@ function migrateDatabase(raw: Partial<DatabaseState>): DatabaseState {
     performanceRecords: Array.isArray(raw.performanceRecords) ? raw.performanceRecords : [],
     recoveryRecords: Array.isArray(raw.recoveryRecords) ? raw.recoveryRecords : [],
     weeklyAnalytics: Array.isArray(raw.weeklyAnalytics) ? raw.weeklyAnalytics : [],
+    muscleFatigueLogs: Array.isArray(raw.muscleFatigueLogs) ? raw.muscleFatigueLogs : [],
+    calibrationRecords: Array.isArray(raw.calibrationRecords) ? raw.calibrationRecords : [],
+    tempoLogs: Array.isArray(raw.tempoLogs) ? raw.tempoLogs : [],
+    tempoPreferences:
+      raw.tempoPreferences && typeof raw.tempoPreferences === 'object'
+        ? { ...DEFAULT_TEMPO_PREFERENCES, ...raw.tempoPreferences }
+        : { ...DEFAULT_TEMPO_PREFERENCES },
+    sopProgress:
+      raw.sopProgress && typeof raw.sopProgress === 'object'
+        ? {
+            ...DEFAULT_SOP_PROGRESS,
+            ...raw.sopProgress,
+            stageStatuses: {
+              ...DEFAULT_SOP_PROGRESS.stageStatuses,
+              ...(raw.sopProgress.stageStatuses || {}),
+            },
+            dailyChecklistByDate:
+              raw.sopProgress.dailyChecklistByDate && typeof raw.sopProgress.dailyChecklistByDate === 'object'
+                ? raw.sopProgress.dailyChecklistByDate
+                : {},
+          }
+        : {
+            ...DEFAULT_SOP_PROGRESS,
+            beginnerMode: raw.profile?.experience === 'beginner',
+            stageStatuses: { ...DEFAULT_SOP_PROGRESS.stageStatuses },
+            dailyChecklistByDate: {},
+          },
+    routineState:
+      raw.routineState && typeof raw.routineState === 'object'
+        ? {
+            preferences: {
+              ...DEFAULT_ROUTINE_PREFERENCES,
+              ...(raw.routineState.preferences || {}),
+              categoryEnabled: {
+                ...DEFAULT_ROUTINE_PREFERENCES.categoryEnabled,
+                ...(raw.routineState.preferences?.categoryEnabled || {}),
+              },
+            },
+            items: Array.isArray(raw.routineState.items) ? raw.routineState.items : [],
+            completions: Array.isArray(raw.routineState.completions) ? raw.routineState.completions : [],
+            snoozes: Array.isArray(raw.routineState.snoozes) ? raw.routineState.snoozes : [],
+            followUps: Array.isArray(raw.routineState.followUps) ? raw.routineState.followUps : [],
+            firedKeys: Array.isArray(raw.routineState.firedKeys) ? raw.routineState.firedKeys.slice(-300) : [],
+            lastGeneratedWeekISO: raw.routineState.lastGeneratedWeekISO,
+            weeklyNote: raw.routineState.weeklyNote,
+          }
+        : {
+            preferences: {
+              ...DEFAULT_ROUTINE_PREFERENCES,
+              categoryEnabled: { ...DEFAULT_ROUTINE_PREFERENCES.categoryEnabled },
+            },
+            items: [],
+            completions: [],
+            snoozes: [],
+            followUps: [],
+            firedKeys: [],
+          },
     activeWorkoutDraft:
       raw.activeWorkoutDraft && typeof raw.activeWorkoutDraft === 'object'
         ? raw.activeWorkoutDraft

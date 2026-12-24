@@ -7,6 +7,7 @@ import {
   ApplicationSettings,
   AthleteProfileMeta,
   BodyMeasurement,
+  CalibrationRecord,
   CalorieRecord,
   CareerSelectionProfile,
   CoreTrainerId,
@@ -21,16 +22,37 @@ import {
   GeminiFitnessReportRecord,
   GeminiPlanProposal,
   MockTestResult,
+  MuscleFatigueLog,
   NavTab,
   NotificationSettings,
   ProgressPhoto,
+  RoutineItem,
+  RoutinePreferences,
   RunningRecord,
   RunningSession,
   SelectionStandardRecord,
+  SopStageId,
+  SopStageStatus,
+  TempoPreferences,
+  TempoSessionLog,
   UserProfile,
   WeightRecord,
   WorkoutSession,
 } from '../types/fitness';
+import {
+  buildVoiceAnnouncement,
+  currentHHMM,
+  generatePersonalizedRoutine,
+  isWithinQuietHours,
+  minutesToTime,
+  timeToMinutes,
+} from '../engines/routineAlarmEngine';
+import {
+  sendSystemNotification,
+  speakAlarmAnnouncement,
+  startLoopingAlarm,
+  stopLoopingAlarm,
+} from '../engines/alarmAudio';
 import {
   clearDatabaseStorage,
   loadDatabase,
@@ -165,6 +187,25 @@ interface AppContextValue {
   deleteRunningSession: (id: string) => void;
   saveActiveWorkoutDraft: (draft: ActiveWorkoutDraft) => void;
   clearActiveWorkoutDraft: () => void;
+  addMuscleFatigueLog: (entry: Omit<MuscleFatigueLog, 'id' | 'timestamp'>) => void;
+  saveCalibrationRecord: (entry: Omit<CalibrationRecord, 'id' | 'timestamp'>) => void;
+  saveTempoSessionLog: (entry: Omit<TempoSessionLog, 'id' | 'timestamp'>) => void;
+  updateTempoPreferences: (patch: Partial<TempoPreferences>) => void;
+  setSopStage: (stageId: SopStageId) => void;
+  markSopStageStatus: (stageId: SopStageId, status: SopStageStatus, advanceTo?: SopStageId | null) => void;
+  toggleDailySopStep: (date: string, step: number) => void;
+  resetSopDailyChecklist: (date: string) => void;
+  setSopBeginnerMode: (enabled: boolean) => void;
+  setSopAudioEnabled: (enabled: boolean) => void;
+  activeAlarm: RoutineItem | null;
+  triggerAlarmForItem: (item: RoutineItem, isTest?: boolean) => void;
+  dismissActiveAlarm: (scheduleFollowUp?: boolean) => void;
+  snoozeActiveAlarm: (minutes?: number) => void;
+  completeRoutineItem: (itemId: string, status?: 'completed' | 'skipped', date?: string) => void;
+  rescheduleRoutineItem: (itemId: string, newTimeHHMM: string) => void;
+  updateRoutineItem: (itemId: string, patch: Partial<RoutineItem>) => void;
+  updateRoutinePreferences: (patch: Partial<RoutinePreferences>) => void;
+  regenerateDailyRoutine: (silent?: boolean, prefsOverride?: RoutinePreferences) => void;
   replaceDatabase: (next: DatabaseState) => void;
   markBackupCompleted: () => void;
   resetAllData: () => void;
@@ -189,6 +230,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [openBodyGarageRequest, setOpenBodyGarageRequest] = useState(false);
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
   const [storageError, setStorageError] = useState(false);
+  const [activeAlarm, setActiveAlarm] = useState<RoutineItem | null>(null);
 
   // Persist to localStorage whenever state updates
   useEffect(() => {
@@ -1233,6 +1275,455 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setDb((prev) => ({ ...prev, activeWorkoutDraft: undefined }));
   }, []);
 
+  const addMuscleFatigueLog = useCallback(
+    (entry: Omit<MuscleFatigueLog, 'id' | 'timestamp'>) => {
+      const record: MuscleFatigueLog = {
+        ...entry,
+        id: `mfat_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        timestamp: new Date().toISOString(),
+      };
+      setDb((prev) => ({
+        ...prev,
+        muscleFatigueLogs: [record, ...prev.muscleFatigueLogs].slice(0, 250),
+      }));
+      if (entry.painReported) {
+        playSound('tap', db.settings.soundEnabled);
+        triggerHaptic([120, 60, 120], db.settings.vibrationEnabled);
+        toast('Pain logged — stop loading this area until symptoms resolve.', 'warning');
+      } else {
+        playSound('set_complete', db.settings.soundEnabled);
+        toast('Muscle fatigue log saved — recovery map updated.', 'success');
+      }
+    },
+    [db.settings.soundEnabled, db.settings.vibrationEnabled, toast]
+  );
+
+  const saveCalibrationRecord = useCallback(
+    (entry: Omit<CalibrationRecord, 'id' | 'timestamp'>) => {
+      const record: CalibrationRecord = {
+        ...entry,
+        id: `cal_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        timestamp: new Date().toISOString(),
+      };
+      setDb((prev) => ({
+        ...prev,
+        calibrationRecords: [record, ...prev.calibrationRecords].slice(0, 100),
+      }));
+      if (entry.painReported) {
+        toast('Calibration saved with safety warning — avoid heavy loading.', 'warning');
+      } else {
+        playSound('set_complete', db.settings.soundEnabled);
+        const w = entry.overrideWeightKg ?? entry.recommendedWeightKg;
+        toast(w > 0 ? `Calibration saved (${w} kg × ${entry.repRange})` : 'Calibration saved', 'success');
+      }
+    },
+    [db.settings.soundEnabled, toast]
+  );
+
+  const saveTempoSessionLog = useCallback(
+    (entry: Omit<TempoSessionLog, 'id' | 'timestamp'>) => {
+      const record: TempoSessionLog = {
+        ...entry,
+        id: `tmp_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        timestamp: new Date().toISOString(),
+      };
+      setDb((prev) => ({
+        ...prev,
+        tempoLogs: [record, ...prev.tempoLogs].slice(0, 250),
+      }));
+      if (entry.controlLostReported) {
+        playSound('tap', db.settings.soundEnabled);
+        toast('Tempo set logged — consider reducing weight so you keep full control.', 'warning');
+      } else {
+        playSound('set_complete', db.settings.soundEnabled);
+        toast(`Tempo set saved (${entry.completedReps} reps · ${entry.consistencyPct}% pacing consistency)`, 'success');
+      }
+    },
+    [db.settings.soundEnabled, toast]
+  );
+
+  const updateTempoPreferences = useCallback((patch: Partial<TempoPreferences>) => {
+    setDb((prev) => ({
+      ...prev,
+      tempoPreferences: {
+        ...prev.tempoPreferences,
+        ...patch,
+      },
+    }));
+  }, []);
+
+  const setSopStage = useCallback((stageId: SopStageId) => {
+    setDb((prev) => ({
+      ...prev,
+      sopProgress: {
+        ...prev.sopProgress,
+        currentStageId: stageId,
+        lastUpdatedAt: new Date().toISOString(),
+      },
+    }));
+  }, []);
+
+  const markSopStageStatus = useCallback(
+    (stageId: SopStageId, status: SopStageStatus, advanceTo?: SopStageId | null) => {
+      setDb((prev) => ({
+        ...prev,
+        sopProgress: {
+          ...prev.sopProgress,
+          currentStageId: advanceTo ?? prev.sopProgress.currentStageId,
+          stageStatuses: {
+            ...prev.sopProgress.stageStatuses,
+            [stageId]: status,
+          },
+          lastUpdatedAt: new Date().toISOString(),
+        },
+      }));
+      if (status === 'completed') {
+        playSound('set_complete', db.settings.soundEnabled);
+        toast('SOP stage completed & saved', 'success');
+      } else if (status === 'skipped') {
+        toast('Stage skipped — you can revisit it anytime.');
+      }
+    },
+    [db.settings.soundEnabled, toast]
+  );
+
+  const toggleDailySopStep = useCallback(
+    (date: string, step: number) => {
+      setDb((prev) => {
+        const dayMap = prev.sopProgress.dailyChecklistByDate[date] || {};
+        const nextVal = !dayMap[step];
+        return {
+          ...prev,
+          sopProgress: {
+            ...prev.sopProgress,
+            dailyChecklistByDate: {
+              ...prev.sopProgress.dailyChecklistByDate,
+              [date]: {
+                ...dayMap,
+                [step]: nextVal,
+              },
+            },
+            lastUpdatedAt: new Date().toISOString(),
+          },
+        };
+      });
+      playSound('tap', db.settings.soundEnabled);
+    },
+    [db.settings.soundEnabled]
+  );
+
+  const resetSopDailyChecklist = useCallback(
+    (date: string) => {
+      setDb((prev) => ({
+        ...prev,
+        sopProgress: {
+          ...prev.sopProgress,
+          dailyChecklistByDate: {
+            ...prev.sopProgress.dailyChecklistByDate,
+            [date]: {},
+          },
+          lastUpdatedAt: new Date().toISOString(),
+        },
+      }));
+      toast('Daily checklist reset for today');
+    },
+    [toast]
+  );
+
+  const setSopBeginnerMode = useCallback(
+    (enabled: boolean) => {
+      setDb((prev) => ({
+        ...prev,
+        sopProgress: {
+          ...prev.sopProgress,
+          beginnerMode: enabled,
+          lastUpdatedAt: new Date().toISOString(),
+        },
+      }));
+      toast(enabled ? 'Beginner Mode enabled' : 'Standard Mode enabled');
+    },
+    [toast]
+  );
+
+  const setSopAudioEnabled = useCallback((enabled: boolean) => {
+    setDb((prev) => ({
+      ...prev,
+      sopProgress: {
+        ...prev.sopProgress,
+        audioEnabled: enabled,
+        lastUpdatedAt: new Date().toISOString(),
+      },
+    }));
+  }, []);
+
+  const triggerAlarmForItem = useCallback(
+    (item: RoutineItem, isTest = false) => {
+      const prefs = db.routineState.preferences;
+      setActiveAlarm(item);
+      startLoopingAlarm(item.soundId, prefs.alarmVolume, prefs.vibrationEnabled);
+      const speech = buildVoiceAnnouncement(item, db);
+      // Slight delay so initial alarm chime lands clearly before voice announcement
+      window.setTimeout(() => {
+        speakAlarmAnnouncement(speech, prefs.alarmVolume, prefs.voiceEnabled);
+      }, 650);
+      if (!isTest) {
+        sendSystemNotification(item.title, speech, `bg-alarm-${item.id}-${todayISO()}`);
+      }
+    },
+    [db]
+  );
+
+  const dismissActiveAlarm = useCallback(
+    (scheduleFollowUp = true) => {
+      stopLoopingAlarm();
+      if (activeAlarm && scheduleFollowUp) {
+        const today = todayISO();
+        const done = db.routineState.completions.some(
+          (c) => c.date === today && c.itemId === activeAlarm.id && (c.status === 'completed' || c.status === 'skipped')
+        );
+        if (!done && db.routineState.preferences.followUpIntervalMin > 0) {
+          const triggerAtISO = new Date(
+            Date.now() + db.routineState.preferences.followUpIntervalMin * 60_000
+          ).toISOString();
+          setDb((prev) => ({
+            ...prev,
+            routineState: {
+              ...prev.routineState,
+              followUps: [
+                ...prev.routineState.followUps.filter((f) => !(f.date === today && f.itemId === activeAlarm.id)),
+                { date: today, itemId: activeAlarm.id, triggerAtISO, sent: false },
+              ].slice(-40),
+            },
+          }));
+        }
+      }
+      setActiveAlarm(null);
+    },
+    [activeAlarm, db.routineState.completions, db.routineState.preferences.followUpIntervalMin]
+  );
+
+  const completeRoutineItem = useCallback(
+    (itemId: string, status: 'completed' | 'skipped' = 'completed', date = todayISO()) => {
+      stopLoopingAlarm();
+      setActiveAlarm((cur) => (cur?.id === itemId ? null : cur));
+      setDb((prev) => ({
+        ...prev,
+        routineState: {
+          ...prev.routineState,
+          completions: [
+            { date, itemId, status, timestamp: new Date().toISOString() },
+            ...prev.routineState.completions.filter((c) => !(c.date === date && c.itemId === itemId)),
+          ].slice(0, 600),
+          // Cancel pending snoozes / follow-ups once completed or skipped!
+          snoozes: prev.routineState.snoozes.filter((s) => !(s.date === date && s.itemId === itemId)),
+          followUps: prev.routineState.followUps.filter((f) => !(f.date === date && f.itemId === itemId)),
+        },
+      }));
+      if (status === 'completed') {
+        playSound('set_complete', db.settings.soundEnabled);
+        toast('Activity marked completed', 'success');
+      } else {
+        toast('Skipped for today');
+      }
+    },
+    [db.settings.soundEnabled, toast]
+  );
+
+  const snoozeActiveAlarm = useCallback(
+    (minutes?: number) => {
+      if (!activeAlarm) return;
+      stopLoopingAlarm();
+      const mins = Math.max(1, minutes ?? db.routineState.preferences.snoozeMinutes ?? 10);
+      const snoozedUntilISO = new Date(Date.now() + mins * 60_000).toISOString();
+      const today = todayISO();
+      setDb((prev) => {
+        const existing = prev.routineState.snoozes.find((s) => s.date === today && s.itemId === activeAlarm.id);
+        return {
+          ...prev,
+          routineState: {
+            ...prev.routineState,
+            snoozes: [
+              ...prev.routineState.snoozes.filter((s) => !(s.date === today && s.itemId === activeAlarm.id)),
+              { date: today, itemId: activeAlarm.id, snoozedUntilISO, snoozeCount: (existing?.snoozeCount || 0) + 1 },
+            ].slice(-50),
+          },
+        };
+      });
+      toast(`Snoozed "${activeAlarm.title}" for ${mins} min`);
+      setActiveAlarm(null);
+    },
+    [activeAlarm, db.routineState.preferences.snoozeMinutes, toast]
+  );
+
+  const rescheduleRoutineItem = useCallback(
+    (itemId: string, newTimeHHMM: string) => {
+      setDb((prev) => ({
+        ...prev,
+        routineState: {
+          ...prev.routineState,
+          items: prev.routineState.items.map((it) =>
+            it.id === itemId ? { ...it, timeHHMM: newTimeHHMM, isUserEdited: true } : it
+          ),
+        },
+      }));
+      toast(`Reminder rescheduled to ${newTimeHHMM}`, 'success');
+    },
+    [toast]
+  );
+
+  const updateRoutineItem = useCallback((itemId: string, patch: Partial<RoutineItem>) => {
+    setDb((prev) => ({
+      ...prev,
+      routineState: {
+        ...prev.routineState,
+        items: prev.routineState.items.map((it) =>
+          it.id === itemId ? { ...it, ...patch, isUserEdited: true } : it
+        ),
+      },
+    }));
+  }, []);
+
+  const updateRoutinePreferences = useCallback((patch: Partial<RoutinePreferences>) => {
+    setDb((prev) => ({
+      ...prev,
+      routineState: {
+        ...prev.routineState,
+        preferences: {
+          ...prev.routineState.preferences,
+          ...patch,
+          categoryEnabled: patch.categoryEnabled
+            ? { ...prev.routineState.preferences.categoryEnabled, ...patch.categoryEnabled }
+            : prev.routineState.preferences.categoryEnabled,
+        },
+      },
+    }));
+  }, []);
+
+  const regenerateDailyRoutine = useCallback(
+    (silent = false, prefsOverride?: RoutinePreferences) => {
+      setDb((prev) => {
+        const nextPrefs = prefsOverride
+          ? { ...prev.routineState.preferences, ...prefsOverride }
+          : prev.routineState.preferences;
+        const generated = generatePersonalizedRoutine(prev, nextPrefs);
+        return {
+          ...prev,
+          routineState: {
+            ...prev.routineState,
+            preferences: { ...nextPrefs, generatedFromProfileAt: new Date().toISOString() },
+            items: generated,
+            lastGeneratedWeekISO: todayISO(),
+          },
+        };
+      });
+      if (!silent) {
+        toast('Personalized daily routine & meal/water alarms generated', 'success');
+      }
+    },
+    [toast]
+  );
+
+  // Auto-generate personalized routine once when empty (zero manual setup friction)
+  useEffect(() => {
+    if (db.routineState.items.length === 0) {
+      regenerateDailyRoutine(true);
+    }
+  }, [db.routineState.items.length, regenerateDailyRoutine]);
+
+  // Unified wall-clock alarm scheduler (handles exact local HH:MM, dedup across DST/tz, snooze & quiet follow-up!)
+  useEffect(() => {
+    const checkAlarms = () => {
+      const prefs = db.routineState.preferences;
+      if (!prefs.alarmsMasterEnabled) return;
+      const now = new Date();
+      const today = todayISO();
+      const dow = now.getDay();
+      const hhmm = currentHHMM(now);
+      const nowMs = now.getTime();
+
+      // 1. Check snoozed alarms due now
+      for (const sn of db.routineState.snoozes) {
+        if (sn.date !== today) continue;
+        if (nowMs >= new Date(sn.snoozedUntilISO).getTime()) {
+          const item = db.routineState.items.find((i) => i.id === sn.itemId);
+          const alreadyDone = db.routineState.completions.some(
+            (c) => c.date === today && c.itemId === sn.itemId && (c.status === 'completed' || c.status === 'skipped')
+          );
+          if (item && !alreadyDone && !activeAlarm) {
+            setDb((prev) => ({
+              ...prev,
+              routineState: {
+                ...prev.routineState,
+                snoozes: prev.routineState.snoozes.filter((x) => !(x.date === today && x.itemId === sn.itemId)),
+              },
+            }));
+            triggerAlarmForItem(item);
+            return;
+          }
+        }
+      }
+
+      // 2. Check quiet follow-up notifications (NO repeat loud siren!)
+      for (const fu of db.routineState.followUps) {
+        if (fu.sent || fu.date !== today) continue;
+        if (nowMs >= new Date(fu.triggerAtISO).getTime() && !isWithinQuietHours(hhmm, prefs)) {
+          const item = db.routineState.items.find((i) => i.id === fu.itemId);
+          const alreadyDone = db.routineState.completions.some(
+            (c) => c.date === today && c.itemId === fu.itemId && (c.status === 'completed' || c.status === 'skipped')
+          );
+          setDb((prev) => ({
+            ...prev,
+            routineState: {
+              ...prev.routineState,
+              followUps: prev.routineState.followUps.map((x) =>
+                x.date === today && x.itemId === fu.itemId ? { ...x, sent: true } : x
+              ),
+            },
+          }));
+          if (item && !alreadyDone) {
+            const msg = `Follow-up: "${item.title}" is still open. Tap to complete, reschedule, or skip today.`;
+            toast(msg, 'neutral');
+            sendSystemNotification(`Follow-up · ${item.title}`, msg, `bg-fu-${item.id}-${today}`);
+          }
+        }
+      }
+
+      // 3. Check fixed-time alarms matching current local minute (duplicate-proof!)
+      if (activeAlarm) return;
+      for (const item of db.routineState.items) {
+        if (!item.enabled || !item.alarmEnabled) continue;
+        if (!prefs.categoryEnabled[item.category]) continue;
+        if (!item.repeatDays.includes(dow)) continue;
+        if (item.timeHHMM !== hhmm) continue;
+        if (isWithinQuietHours(hhmm, prefs) && item.category !== 'sleep') continue;
+
+        const key = `${today}|${hhmm}|${item.id}`;
+        if (db.routineState.firedKeys.includes(key)) continue;
+
+        const alreadyDone = db.routineState.completions.some(
+          (c) => c.date === today && c.itemId === item.id && (c.status === 'completed' || c.status === 'skipped')
+        );
+        if (alreadyDone) continue;
+
+        setDb((prev) => ({
+          ...prev,
+          routineState: {
+            ...prev.routineState,
+            firedKeys: [...prev.routineState.firedKeys, key].slice(-300),
+          },
+        }));
+        triggerAlarmForItem(item);
+        return;
+      }
+    };
+
+    const id = window.setInterval(checkAlarms, 15000);
+    // Keep unused imports clean: touch minutesToTime/timeToMinutes only where needed
+    void minutesToTime;
+    void timeToMinutes;
+    return () => window.clearInterval(id);
+  }, [db.routineState, activeAlarm, triggerAlarmForItem, toast]);
+
   const replaceDatabase = useCallback(
     (next: DatabaseState) => {
       setDb(next);
@@ -1331,6 +1822,25 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     deleteRunningSession,
     saveActiveWorkoutDraft,
     clearActiveWorkoutDraft,
+    addMuscleFatigueLog,
+    saveCalibrationRecord,
+    saveTempoSessionLog,
+    updateTempoPreferences,
+    setSopStage,
+    markSopStageStatus,
+    toggleDailySopStep,
+    resetSopDailyChecklist,
+    setSopBeginnerMode,
+    setSopAudioEnabled,
+    activeAlarm,
+    triggerAlarmForItem,
+    dismissActiveAlarm,
+    snoozeActiveAlarm,
+    completeRoutineItem,
+    rescheduleRoutineItem,
+    updateRoutineItem,
+    updateRoutinePreferences,
+    regenerateDailyRoutine,
     replaceDatabase,
     markBackupCompleted,
     resetAllData,

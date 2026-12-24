@@ -8,13 +8,14 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
-import { Droplets, MessageSquareText, Plus, Search, Trash2 } from 'lucide-react';
+import { AlarmClock, Droplets, MessageSquareText, Plus, Search, Trash2 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { FoodItem, MealSlot } from '../types/fitness';
 import { getWeeklyNutritionReport, MEAL_PLAN_TEMPLATES, sumMacros } from '../engines/nutrition';
 import { shortDateLabel, todayISO } from '../engines/science';
 import { APP_IMAGES } from '../assets/images';
 import { EmptyState, MetaRow, ModalSheet, ProgressRing, SafeImage } from '../components/ui/Primitives';
+import { DailyRoutineAlarmHub } from '../components/bodygarage/DailyRoutineAlarmHub';
 
 const MEAL_SLOTS: MealSlot[] = ['Breakfast', 'Lunch', 'Dinner', 'Snacks'];
 
@@ -32,7 +33,7 @@ export function NutritionView() {
   } = useApp();
 
   const [selectedDate, setSelectedDate] = useState(todayISO());
-  const [subTab, setSubTab] = useState<'log' | 'planner' | 'report'>('log');
+  const [subTab, setSubTab] = useState<'log' | 'planner' | 'report' | 'alarms'>('log');
   const [addModalMeal, setAddModalMeal] = useState<MealSlot | null>(null);
   const [foodSearch, setFoodSearch] = useState('');
   const [dietFilter, setDietFilter] = useState<'all' | 'vegetarian' | 'vegan' | 'budget' | 'high_protein'>('all');
@@ -162,17 +163,18 @@ export function NutritionView() {
             className="min-h-[40px] px-3 rounded-xl bg-white dark:bg-[#13161B] border border-[#E2E5EA] dark:border-[#222730] text-xs font-mono-num"
           />
           <div className="inline-flex items-center p-1 rounded-xl bg-[#EBECEF] dark:bg-[#161A21] border border-[#E2E5EA] dark:border-[#222730]">
-            {(['log', 'planner', 'report'] as const).map((t) => (
+            {(['log', 'planner', 'report', 'alarms'] as const).map((t) => (
               <button
                 key={t}
                 onClick={() => setSubTab(t)}
-                className={`min-h-[34px] px-3.5 rounded-lg text-xs font-semibold capitalize transition-colors ${
+                className={`min-h-[34px] px-3.5 rounded-lg text-xs font-semibold capitalize transition-colors inline-flex items-center gap-1.5 ${
                   subTab === t
                     ? 'bg-white dark:bg-[#232832] text-[#111318] dark:text-white shadow-sm'
                     : 'text-[#5A6270] dark:text-[#949BA6]'
                 }`}
               >
-                {t}
+                {t === 'alarms' && <AlarmClock className="w-3.5 h-3.5 text-orange-500" />}
+                {t === 'alarms' ? 'Meal & Water Alarms' : t}
               </button>
             ))}
           </div>
@@ -420,6 +422,13 @@ export function NutritionView() {
             )}
           </div>
         </div>
+      )}
+
+      {subTab === 'alarms' && (
+        <DailyRoutineAlarmHub
+          initialView="nutrition_water"
+          onOpenNutrition={() => setSubTab('log')}
+        />
       )}
 
       {/* ADD FOOD MODAL */}

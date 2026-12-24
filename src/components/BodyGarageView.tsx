@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Activity,
+  AlarmClock,
   AlertTriangle,
   ArrowLeftRight,
   Bell,
@@ -10,6 +11,7 @@ import {
   CheckCircle2,
   ClipboardCheck,
   Clock,
+  Compass,
   Database,
   Download,
   Flame,
@@ -19,11 +21,13 @@ import {
   Play,
   Plus,
   RefreshCw,
+  Scan,
   Send,
   ShieldCheck,
   SkipForward,
   SlidersHorizontal,
   Sparkles,
+  Timer,
   TrendingUp,
   Video,
   X,
@@ -74,11 +78,21 @@ import { SubstitutionModal } from './bodygarage/SubstitutionModal';
 import { GeminiTrainerDashboard } from './bodygarage/GeminiTrainerDashboard';
 import { ExerciseKnowledgeModal } from './bodygarage/ExerciseKnowledgeModal';
 import { AthletePerformanceDashboard } from './bodygarage/AthletePerformanceDashboard';
+import { MuscleIntelligenceHub } from './bodygarage/MuscleIntelligenceHub';
+import { RepTempoCoach } from './bodygarage/RepTempoCoach';
+import { GuidedSopHub } from './bodygarage/GuidedSopHub';
+import { DailyRoutineAlarmHub } from './bodygarage/DailyRoutineAlarmHub';
+import { getBaseDefaultTempo, formatTempoNotation } from '../engines/tempoEngine';
+import { SopDeepLinkTab } from '../engines/sopEngine';
 
-type BodyGarageTab = 'today' | 'calories' | 'gemini' | 'schedule' | 'assessment' | 'reports' | 'coach';
+type BodyGarageTab = 'sop' | 'routine' | 'today' | 'tempo' | 'anatomy' | 'calories' | 'gemini' | 'schedule' | 'assessment' | 'reports' | 'coach';
 
 const TABS: { id: BodyGarageTab; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
+  { id: 'sop', label: 'Guide / SOP', icon: Compass },
+  { id: 'routine', label: 'Routine & Alarms', icon: AlarmClock },
   { id: 'today', label: "Today's Plan", icon: Play },
+  { id: 'tempo', label: 'Rep Tempo', icon: Timer },
+  { id: 'anatomy', label: 'Muscle Intelligence', icon: Scan },
   { id: 'calories', label: 'Calories & Performance', icon: Flame },
   { id: 'gemini', label: 'Gemini Trainer', icon: Sparkles },
   { id: 'schedule', label: '7-Day Schedule', icon: CalendarDays },
@@ -130,6 +144,7 @@ export function BodyGarageView({ initialTab }: { initialTab?: BodyGarageTab }) {
     clearAdaptiveCoachMessages,
     clearActiveWorkoutDraft,
     markBackupCompleted,
+    setActiveTab,
     toast,
   } = useApp();
 
@@ -149,6 +164,20 @@ export function BodyGarageView({ initialTab }: { initialTab?: BodyGarageTab }) {
     restSec?: number;
   } | null>(null);
   const [showQuickEquip, setShowQuickEquip] = useState(false);
+  const [tempoExerciseId, setTempoExerciseId] = useState<string>('db_hammer_curl');
+  const [sopView, setSopView] = useState<'journey' | 'daily' | 'beginner' | 'dashboard'>('journey');
+
+  const openTempoForExercise = (exerciseId: string) => {
+    setTempoExerciseId(exerciseId);
+    setTab('tempo');
+  };
+
+  const handleSopNavigate = (targetTab: SopDeepLinkTab, exerciseId?: string) => {
+    if (targetTab === 'tempo' && exerciseId) {
+      setTempoExerciseId(exerciseId);
+    }
+    setTab(targetTab);
+  };
 
   // Rest timer inside Body Garage feedback modal / bar
   const [restRemaining, setRestRemaining] = useState(0);
@@ -473,6 +502,15 @@ export function BodyGarageView({ initialTab }: { initialTab?: BodyGarageTab }) {
                   >
                     <Brain className="w-4 h-4 text-orange-500" /> Ask Coach
                   </button>
+                  <button
+                    onClick={() => {
+                      setSopView('daily');
+                      setTab('sop');
+                    }}
+                    className="min-h-[44px] px-4 rounded-xl border border-orange-500/35 bg-orange-600/8 text-orange-700 dark:text-orange-300 text-xs font-semibold flex items-center gap-1.5 hover:bg-orange-600 hover:text-white transition-colors"
+                  >
+                    <Compass className="w-4 h-4" /> Daily SOP
+                  </button>
                 </div>
               )}
             </div>
@@ -722,6 +760,13 @@ export function BodyGarageView({ initialTab }: { initialTab?: BodyGarageTab }) {
                       >
                         <Clock className="w-3.5 h-3.5 text-orange-500" /> {ex.restSec}s Rest
                       </button>
+                      <button
+                        onClick={() => openTempoForExercise(ex.exerciseId)}
+                        className="min-h-[40px] px-3 rounded-xl border border-orange-500/35 bg-orange-600/8 text-orange-700 dark:text-orange-300 text-xs font-semibold flex items-center gap-1.5 hover:bg-orange-600 hover:text-white transition-colors"
+                      >
+                        <Timer className="w-3.5 h-3.5" />
+                        Tempo {exMeta ? formatTempoNotation(getBaseDefaultTempo(exMeta)) : ex.tempo}
+                      </button>
                       {exMeta && (
                         <button
                           onClick={() =>
@@ -875,6 +920,29 @@ export function BodyGarageView({ initialTab }: { initialTab?: BodyGarageTab }) {
 
       {/* ================== 7. SMART CALORIES, RUNNING & PERFORMANCE ================== */}
       {tab === 'calories' && <AthletePerformanceDashboard />}
+
+      {/* ================== 8. AI MUSCLE INTELLIGENCE, IMPACT & CALIBRATION ================== */}
+      {tab === 'anatomy' && (
+        <MuscleIntelligenceHub onOpenTempoCoach={openTempoForExercise} />
+      )}
+
+      {/* ================== 9. AI REP TEMPO & MOVEMENT SPEED COACH ================== */}
+      {tab === 'tempo' && (
+        <RepTempoCoach initialExerciseId={tempoExerciseId} />
+      )}
+
+      {/* ================== 10. GUIDED USER STANDARD OPERATING PROCEDURE (SOP) ================== */}
+      {tab === 'sop' && (
+        <GuidedSopHub onNavigateTab={handleSopNavigate} initialView={sopView} />
+      )}
+
+      {/* ================== 11. DAILY ROUTINE, FOOD, WATER & ALARM AUTOMATION ================== */}
+      {tab === 'routine' && (
+        <DailyRoutineAlarmHub
+          onOpenWorkout={() => setTab('today')}
+          onOpenNutrition={() => setActiveTab('nutrition')}
+        />
+      )}
 
       {/* SMART SUBSTITUTION MODAL */}
       <SubstitutionModal

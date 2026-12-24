@@ -14,6 +14,7 @@ import { OnboardingModal } from './views/OnboardingModal';
 import { SettingsModal } from './views/SettingsModal';
 import { MentorPanel } from './components/MentorView';
 import { ModalSheet } from './components/ui/Primitives';
+import { ActiveAlarmOverlay } from './components/bodygarage/ActiveAlarmOverlay';
 
 function MainRouter() {
   const { activeTab, showMentor, mentorInit, closeMentor } = useApp();
@@ -42,6 +43,7 @@ function MainRouter() {
           compact
         />
       </ModalSheet>
+      <ActiveAlarmOverlay />
     </AppShell>
   );
 }

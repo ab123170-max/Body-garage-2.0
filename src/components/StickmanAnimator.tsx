@@ -1297,6 +1297,9 @@ export interface StickmanDemoProps {
   autoPlay?: boolean;
   showControls?: boolean;
   onRepComplete?: () => void;
+  externalPhase?: number;
+  externalCycleLabel?: string;
+  externalTempoLabel?: string;
 }
 
 export function StickmanDemo({
@@ -1309,6 +1312,9 @@ export function StickmanDemo({
   autoPlay = true,
   showControls = true,
   onRepComplete,
+  externalPhase,
+  externalCycleLabel,
+  externalTempoLabel,
 }: StickmanDemoProps) {
   const [playing, setPlaying] = useState(autoPlay);
   const [speed, setSpeed] = useState<number>(1);
@@ -1317,6 +1323,7 @@ export function StickmanDemo({
   const lastTimeRef = useRef<number | null>(null);
   const progRef = useRef(0);
   const prevCycleRef = useRef(0);
+  const controlled = typeof externalPhase === 'number';
 
   useEffect(() => {
     setPlaying(autoPlay);
@@ -1325,7 +1332,7 @@ export function StickmanDemo({
   }, [animationType, autoPlay]);
 
   useEffect(() => {
-    if (!playing) {
+    if (controlled || !playing) {
       lastTimeRef.current = null;
       return;
     }
@@ -1382,18 +1389,21 @@ export function StickmanDemo({
 
     rafId = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(rafId);
-  }, [playing, speed, onRepComplete, isIsometric, animationType]);
+  }, [controlled, playing, speed, onRepComplete, isIsometric, animationType]);
 
-  const pose = buildPose(animationType, phase);
+  const activePhase = controlled ? Math.max(0, Math.min(1, externalPhase)) : phase;
+  const activeLabel = externalCycleLabel || cycleLabel;
+  const activeTempoLabel = externalTempoLabel || tempo;
+  const pose = buildPose(animationType, activePhase);
   const strokeMain = 'currentColor';
 
   return (
     <div className="rounded-2xl bg-[#EBECEF] dark:bg-[#0E1116] border border-[#E2E5EA] dark:border-[#262C36] overflow-hidden">
       <div className={`relative w-full ${compact ? 'h-40' : 'h-56 md:h-64'} flex items-center justify-center text-[#1C2027] dark:text-[#E5E9F0]`}>
         <div className="absolute top-3 left-3.5 text-[11px] font-medium text-[#5A6270] dark:text-[#949BA6] flex items-center gap-1.5">
-          <span className="font-mono-num text-orange-600 dark:text-orange-400 font-semibold">{cycleLabel}</span>
+          <span className="font-mono-num text-orange-600 dark:text-orange-400 font-semibold">{activeLabel}</span>
           <span aria-hidden="true">·</span>
-          <span>Tempo {tempo}</span>
+          <span>Tempo {activeTempoLabel}</span>
         </div>
 
         <svg viewBox="0 0 240 200" className="w-full h-full max-w-[320px] select-none" aria-label={`Animated demonstration for ${label}`}>
@@ -1554,12 +1564,18 @@ export function StickmanAnimator({
   autoPlay = true,
   showControls = true,
   onRepComplete,
+  externalPhase,
+  externalCycleLabel,
+  externalTempoLabel,
 }: {
   exercise: Exercise;
   compact?: boolean;
   autoPlay?: boolean;
   showControls?: boolean;
   onRepComplete?: () => void;
+  externalPhase?: number;
+  externalCycleLabel?: string;
+  externalTempoLabel?: string;
 }) {
   return (
     <StickmanDemo
@@ -1572,6 +1588,9 @@ export function StickmanAnimator({
       autoPlay={autoPlay}
       showControls={showControls}
       onRepComplete={onRepComplete}
+      externalPhase={externalPhase}
+      externalCycleLabel={externalCycleLabel}
+      externalTempoLabel={externalTempoLabel}
     />
   );
 }

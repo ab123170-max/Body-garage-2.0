@@ -29,6 +29,8 @@ import {
 import { ALL_EQUIPMENT_TYPES, getExerciseById } from '../../data/exercises';
 import { useApp } from '../../context/AppContext';
 import { estimate1RM, formatDuration, formatWeight, todayISO } from '../../engines/science';
+import { estimateExerciseCalories } from '../../engines/calorieEngine';
+import { ActiveWorkoutDraft } from '../../types/fitness';
 import { playSound, speakCue, triggerHaptic } from '../../engines/audio';
 import { StickmanAnimator } from '../StickmanAnimator';
 import { ExerciseVideoModal } from '../ExerciseVideoPlayer';
@@ -47,11 +49,12 @@ interface SetFeedbackDraft {
 
 interface LiveWorkoutAssistantProps {
   workout: AdaptiveDailyWorkout;
+  resumeDraft?: ActiveWorkoutDraft;
   onExit: () => void;
   onFinished: () => void;
 }
 
-export function LiveWorkoutAssistant({ workout, onExit, onFinished }: LiveWorkoutAssistantProps) {
+export function LiveWorkoutAssistant({ workout, resumeDraft, onExit, onFinished }: LiveWorkoutAssistantProps) {
   const {
     db,
     addWorkoutSession,
@@ -59,6 +62,8 @@ export function LiveWorkoutAssistant({ workout, onExit, onFinished }: LiveWorkou
     markAdaptiveDayCompleted,
     replaceAdaptiveExercise,
     toggleQuickEquipment,
+    saveActiveWorkoutDraft,
+    clearActiveWorkoutDraft,
     toast,
   } = useApp();
 
@@ -69,10 +74,11 @@ export function LiveWorkoutAssistant({ workout, onExit, onFinished }: LiveWorkou
   );
 
   const exercisesList = liveWorkout.exercises;
-  const [activeIdx, setActiveIdx] = useState(0);
-  const [startedAt] = useState(() => new Date().toISOString());
-  const [elapsedSec, setElapsedSec] = useState(0);
-  const [paused, setPaused] = useState(false);
+  const [activeIdx, setActiveIdx] = useState(resumeDraft?.activeIdx ?? 0);
+  const [startedAt] = useState(() => resumeDraft?.startedAt || new Date().toISOString());
+  const [elapsedSec, setElapsedSec] = useState(resumeDraft?.elapsedSec ?? 0);
+  const [paused, setPaused] = useState(resumeDraft?.paused ?? false);
+  const [totalRestSec, setTotalRestSec] = useState(resumeDraft?.totalRestSecAccumulated ?? 0);
 
   const [restRemaining, setRestRemaining] = useState(0);
   const restWarnedRef = useRef(false);
@@ -82,8 +88,11 @@ export function LiveWorkoutAssistant({ workout, onExit, onFinished }: LiveWorkou
   const [videoTarget, setVideoTarget] = useState<VideoSearchTarget | null>(null);
   const [swapTargetEx, setSwapTargetEx] = useState<Exercise | null>(null);
 
-  const [skippedIds, setSkippedIds] = useState<Record<string, boolean>>({});
+  const [skippedIds, setSkippedIds] = useState<Record<string, boolean>>(resumeDraft?.skippedIds ?? {});
   const [setsByEx, setSetsByEx] = useState<Record<string, SetFeedbackDraft[]>>(() => {
+    if (resumeDraft && Object.keys(resumeDraft.setsByEx).length > 0) {
+      return resumeDraft.setsByEx;
+    }
     const init: Record<string, SetFeedbackDraft[]> = {};
     for (const rx of workout.exercises) {
       init[rx.exerciseId] = Array.from({ length: rx.sets }, () => ({
@@ -127,13 +136,14 @@ export function LiveWorkoutAssistant({ workout, onExit, onFinished }: LiveWorkou
     return () => window.clearInterval(id);
   }, [paused]);
 
-  // Rest countdown timer
+  // Rest countdown timer (also tracks cumulative rest intervals for accurate calorie split)
   useEffect(() => {
     if (paused || restRemaining <= 0) {
       if (restRemaining <= 0) restWarnedRef.current = false;
       return;
     }
     const id = window.setInterval(() => {
+      setTotalRestSec((t) => t + 1);
       setRestRemaining((prev) => {
         if (prev === 4 && !restWarnedRef.current) {
           restWarnedRef.current = true;
@@ -166,6 +176,52 @@ export function LiveWorkoutAssistant({ workout, onExit, onFinished }: LiveWorkou
       ),
     [setsByEx]
   );
+
+  const liveCalorieEst = useMemo(() => {
+    const durMin = Math.max(0.5, elapsedSec / 60);
+    const restMin = Math.min(durMin * 0.75, totalRestSec / 60);
+    return estimateExerciseCalories({
+      exerciseOrId: exercisesList[safeIdx]?.exerciseName || 'bench_press',
+      bodyWeightKg: db.profile.currentWeightKg,
+      durationMinutes: durMin,
+      restMinutes: restMin,
+      intensityRpe: 7.5,
+    });
+  }, [elapsedSec, totalRestSec, exercisesList, safeIdx, db.profile.currentWeightKg]);
+
+  // Crash-proof auto-save to local DB every 5 seconds or whenever sets/exercise change
+  useEffect(() => {
+    const shouldSave = elapsedSec > 0 && elapsedSec % 5 === 0 || totalCompletedAll > 0;
+    if (!shouldSave) return;
+    saveActiveWorkoutDraft({
+      workoutDate: liveWorkout.date,
+      workoutTitle: liveWorkout.title,
+      programId: liveWorkout.programId,
+      startedAt,
+      lastSavedAt: new Date().toISOString(),
+      elapsedSec,
+      paused,
+      activeIdx: safeIdx,
+      totalRestSecAccumulated: totalRestSec,
+      skippedIds,
+      setsByEx,
+      liveEstimatedCalories: liveCalorieEst.calories,
+    });
+  }, [
+    elapsedSec,
+    paused,
+    safeIdx,
+    totalRestSec,
+    skippedIds,
+    setsByEx,
+    totalCompletedAll,
+    liveWorkout.date,
+    liveWorkout.title,
+    liveWorkout.programId,
+    startedAt,
+    liveCalorieEst.calories,
+    saveActiveWorkoutDraft,
+  ]);
 
   const updateSetField = (
     exId: string,
@@ -344,6 +400,7 @@ export function LiveWorkoutAssistant({ workout, onExit, onFinished }: LiveWorkou
 
     addWorkoutSession(session);
     markAdaptiveDayCompleted(liveWorkout.date, sessionId);
+    clearActiveWorkoutDraft();
     playSound(prsAchieved.length > 0 ? 'achievement' : 'workout_finish', db.settings.soundEnabled);
     toast(
       prsAchieved.length > 0
@@ -384,6 +441,12 @@ export function LiveWorkoutAssistant({ workout, onExit, onFinished }: LiveWorkou
         </div>
 
         <div className="flex items-center gap-2">
+          <span
+            title={liveCalorieEst.formulaNote}
+            className="hidden sm:inline-flex font-mono-num text-[11px] font-bold px-2.5 py-1.5 rounded-lg bg-orange-600/12 text-orange-700 dark:text-orange-300"
+          >
+            ~{liveCalorieEst.calories} kcal est.
+          </span>
           <span className="font-mono-num text-xs font-bold px-2.5 py-1.5 rounded-lg bg-[#F5F6F8] dark:bg-[#1A1E26] text-[#111318] dark:text-white">
             {formatDuration(elapsedSec)}
           </span>

@@ -697,6 +697,137 @@ export interface GeminiFitnessReportRecord {
   safetyAndRecoveryNotes: string;
 }
 
+export type AthleteCategory =
+  | 'fat_loss'
+  | 'aesthetic_bodybuilding'
+  | 'muscle_building'
+  | 'endurance_training'
+  | 'army_preparation'
+  | 'police_preparation'
+  | 'general_fitness'
+  | 'professional_athletic';
+
+export type AthletePerformanceLevel = 'Beginner' | 'Intermediate' | 'Advanced' | 'Professional';
+
+export type CalorieCategory = 'strength' | 'cardio' | 'walking' | 'core' | 'functional';
+
+export type CalorieConfidenceLabel = 'Estimate (High)' | 'Estimate (Moderate)' | 'Estimate (Low)';
+
+export interface CalorieRecord {
+  id: string;
+  date: string; // YYYY-MM-DD
+  timestamp: string;
+  sourceType: 'workout_session' | 'running_session' | 'activity_record' | 'core_log' | 'manual_exercise';
+  sourceId: string;
+  label: string;
+  category: CalorieCategory;
+  durationSec: number;
+  activeDurationSec?: number;
+  restDurationSec?: number;
+  metUsed: number;
+  bodyWeightKgUsed: number;
+  caloriesBurned: number;
+  confidence: CalorieConfidenceLabel;
+  formulaNote: string;
+  dedupKey?: string; // Prevents double-counting overlapping GPS/manual or synced sessions
+}
+
+export interface RunningSession {
+  id: string;
+  date: string; // YYYY-MM-DD
+  startedAt: string;
+  finishedAt: string;
+  durationSec: number;
+  distanceKm: number;
+  avgSpeedKmh: number;
+  maxSpeedKmh: number;
+  paceMinPerKm: number;
+  caloriesBurned: number;
+  confidence: CalorieConfidenceLabel;
+  source: 'gps' | 'manual';
+  gpsPointsCount?: number;
+  isPR?: boolean;
+  dedupKey: string;
+  note?: string;
+}
+
+export interface PerformanceRecord {
+  id: string;
+  date: string; // YYYY-MM-DD
+  timestamp: string;
+  level: AthletePerformanceLevel;
+  overallScore: number; // 0-100 (NEVER based on calories alone)
+  strengthScore: number;
+  enduranceScore: number;
+  runningScore: number;
+  consistencyScore: number;
+  techniqueScore: number;
+  recoveryScore: number;
+  strengthBasis: string;
+  runningBasis: string;
+}
+
+export interface RecoveryRecord {
+  id: string;
+  date: string; // YYYY-MM-DD
+  timestamp: string;
+  consecutiveWorkoutDays: number;
+  sessionsLast7Days: number;
+  avgSessionDurationMin: number;
+  highIntensitySessions7d: number;
+  painFlags7d: number;
+  recoveryScore: number; // 0-100 estimate
+  status: 'Optimal' | 'Monitor Load' | 'Rest Recommended';
+  warnings: string[];
+  recommendation: string;
+}
+
+export interface WeeklyAnalyticsRecord {
+  weekStartISO: string; // YYYY-MM-DD
+  totalActiveCalories: number;
+  totalDurationMin: number;
+  totalRunningKm: number;
+  avgRunningSpeedKmh: number;
+  workoutsCompleted: number;
+  strengthVolumeKg: number;
+  prsAchieved: number;
+  avgRecoveryScore: number;
+  latestWeightKg: number;
+  updatedAt: string;
+}
+
+export interface ActiveWorkoutDraftSet {
+  weightKg: number;
+  reps: number;
+  rpe: number;
+  techniqueClean: boolean;
+  painReported: boolean;
+  completed: boolean;
+  loggedAt?: string;
+}
+
+export interface ActiveWorkoutDraft {
+  workoutDate: string;
+  workoutTitle: string;
+  programId: AdaptiveProgramId;
+  startedAt: string;
+  lastSavedAt: string;
+  elapsedSec: number;
+  paused: boolean;
+  activeIdx: number;
+  totalRestSecAccumulated: number;
+  skippedIds: Record<string, boolean>;
+  setsByEx: Record<string, ActiveWorkoutDraftSet[]>;
+  liveEstimatedCalories: number;
+}
+
+export interface AthleteProfileMeta {
+  athleteCategory: AthleteCategory;
+  fitnessLevel: AthletePerformanceLevel;
+  updatedAt: string;
+}
+
+
 export interface DatabaseState {
   schemaVersion: number;
   profile: UserProfile;
@@ -728,5 +859,12 @@ export interface DatabaseState {
   aiPlanProposals: GeminiPlanProposal[];
   latestAiReport?: GeminiFitnessReportRecord;
   lastAiSyncAt?: string;
+  athleteProfileMeta: AthleteProfileMeta;
+  calorieRecords: CalorieRecord[];
+  runningSessions: RunningSession[];
+  performanceRecords: PerformanceRecord[];
+  recoveryRecords: RecoveryRecord[];
+  weeklyAnalytics: WeeklyAnalyticsRecord[];
+  activeWorkoutDraft?: ActiveWorkoutDraft;
   lastBackupAt?: string;
 }

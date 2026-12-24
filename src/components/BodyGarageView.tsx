@@ -12,6 +12,7 @@ import {
   Clock,
   Database,
   Download,
+  Flame,
   Info,
   Loader2,
   Minus,
@@ -72,11 +73,13 @@ import { LiveWorkoutAssistant } from './bodygarage/LiveWorkoutAssistant';
 import { SubstitutionModal } from './bodygarage/SubstitutionModal';
 import { GeminiTrainerDashboard } from './bodygarage/GeminiTrainerDashboard';
 import { ExerciseKnowledgeModal } from './bodygarage/ExerciseKnowledgeModal';
+import { AthletePerformanceDashboard } from './bodygarage/AthletePerformanceDashboard';
 
-type BodyGarageTab = 'today' | 'gemini' | 'schedule' | 'assessment' | 'reports' | 'coach';
+type BodyGarageTab = 'today' | 'calories' | 'gemini' | 'schedule' | 'assessment' | 'reports' | 'coach';
 
 const TABS: { id: BodyGarageTab; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
   { id: 'today', label: "Today's Plan", icon: Play },
+  { id: 'calories', label: 'Calories & Performance', icon: Flame },
   { id: 'gemini', label: 'Gemini Trainer', icon: Sparkles },
   { id: 'schedule', label: '7-Day Schedule', icon: CalendarDays },
   { id: 'assessment', label: 'Assessment', icon: ClipboardCheck },
@@ -125,6 +128,7 @@ export function BodyGarageView({ initialTab }: { initialTab?: BodyGarageTab }) {
     dismissSmartReminder,
     addAdaptiveCoachMessage,
     clearAdaptiveCoachMessages,
+    clearActiveWorkoutDraft,
     markBackupCompleted,
     toast,
   } = useApp();
@@ -136,6 +140,7 @@ export function BodyGarageView({ initialTab }: { initialTab?: BodyGarageTab }) {
   const [activeFeedbackEx, setActiveFeedbackEx] = useState<AdaptiveExercisePrescription | null>(null);
   const [expandedWhyId, setExpandedWhyId] = useState<string | null>(null);
   const [liveWorkout, setLiveWorkout] = useState<AdaptiveDailyWorkout | null>(null);
+  const [resumingDraft, setResumingDraft] = useState(false);
   const [swapTargetEx, setSwapTargetEx] = useState<Exercise | null>(null);
   const [knowledgeEx, setKnowledgeEx] = useState<{
     exercise: Exercise;
@@ -224,10 +229,15 @@ export function BodyGarageView({ initialTab }: { initialTab?: BodyGarageTab }) {
     return (
       <LiveWorkoutAssistant
         workout={liveWorkout}
-        onExit={() => setLiveWorkout(null)}
+        resumeDraft={resumingDraft ? db.activeWorkoutDraft : undefined}
+        onExit={() => {
+          setLiveWorkout(null);
+          setResumingDraft(false);
+        }}
         onFinished={() => {
           setLiveWorkout(null);
-          setTab('reports');
+          setResumingDraft(false);
+          setTab('calories');
         }}
       />
     );
@@ -282,6 +292,45 @@ export function BodyGarageView({ initialTab }: { initialTab?: BodyGarageTab }) {
               className="min-h-[40px] px-4 rounded-xl bg-white text-orange-700 text-xs font-semibold flex items-center gap-1"
             >
               <SkipForward className="w-3.5 h-3.5" /> Ready
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* CRASH-PROOF RESUME INTERRUPTED WORKOUT BANNER */}
+      {db.activeWorkoutDraft && (
+        <div className="rounded-2xl bg-orange-600/12 border border-orange-500/40 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+          <div>
+            <p className="font-bold text-[#111318] dark:text-white">
+              Interrupted workout saved: {db.activeWorkoutDraft.workoutTitle}
+            </p>
+            <p className="text-[#5A6270] dark:text-[#C5CBD6] mt-0.5">
+              {formatDuration(db.activeWorkoutDraft.elapsedSec)} elapsed · ~{db.activeWorkoutDraft.liveEstimatedCalories} kcal est.
+            </p>
+          </div>
+          <div className="flex gap-2 shrink-0">
+            <button
+              onClick={() => {
+                const match =
+                  db.adaptiveSchedule.find((d) => d.date === db.activeWorkoutDraft?.workoutDate) ||
+                  todayWorkout;
+                if (match) {
+                  setResumingDraft(true);
+                  setLiveWorkout(match);
+                }
+              }}
+              className="min-h-[40px] px-4 rounded-xl bg-orange-600 hover:bg-orange-500 text-white font-bold"
+            >
+              Resume Workout
+            </button>
+            <button
+              onClick={() => {
+                clearActiveWorkoutDraft();
+                toast('Draft discarded');
+              }}
+              className="min-h-[40px] px-3 rounded-xl border border-[#E2E5EA] dark:border-[#262C36] bg-white dark:bg-[#13161B] font-semibold"
+            >
+              Discard
             </button>
           </div>
         </div>
@@ -823,6 +872,9 @@ export function BodyGarageView({ initialTab }: { initialTab?: BodyGarageTab }) {
       {tab === 'gemini' && (
         <GeminiTrainerDashboard onStartWorkout={startGuidedSession} />
       )}
+
+      {/* ================== 7. SMART CALORIES, RUNNING & PERFORMANCE ================== */}
+      {tab === 'calories' && <AthletePerformanceDashboard />}
 
       {/* SMART SUBSTITUTION MODAL */}
       <SubstitutionModal

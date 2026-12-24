@@ -1,10 +1,13 @@
 import React, { createContext, useContext, useEffect, useMemo, useState, useCallback } from 'react';
 import {
+  ActiveWorkoutDraft,
   ActivityRecord,
   AdaptiveAssessment,
   AdaptiveCoachMessage,
   ApplicationSettings,
+  AthleteProfileMeta,
   BodyMeasurement,
+  CalorieRecord,
   CareerSelectionProfile,
   CoreTrainerId,
   CoreTrainerLog,
@@ -22,6 +25,7 @@ import {
   NotificationSettings,
   ProgressPhoto,
   RunningRecord,
+  RunningSession,
   SelectionStandardRecord,
   UserProfile,
   WeightRecord,
@@ -45,6 +49,13 @@ import {
 } from '../engines/adaptiveEngine';
 import { computeSubMuscleRecoveryMap, getSubMusclesForExercise } from '../engines/muscleIntelligence';
 import { getExerciseById } from '../data/exercises';
+import {
+  buildWeeklyAnalyticsSnapshot,
+  calculateWorkoutSessionCalories,
+  evaluateAthletePerformance,
+  evaluateSmartRecovery,
+  isDuplicateRunningSession,
+} from '../engines/calorieEngine';
 
 export interface ActiveTrainerDraft {
   programId?: string;
@@ -144,6 +155,16 @@ interface AppContextValue {
   approveGeminiPlanProposal: (proposalId: string) => void;
   dismissGeminiPlanProposal: (proposalId: string) => void;
   saveGeminiReport: (report: GeminiFitnessReportRecord) => void;
+  updateAthleteProfileMeta: (patch: Partial<AthleteProfileMeta>) => void;
+  saveCalorieRecord: (record: Omit<CalorieRecord, 'id' | 'timestamp'>) => void;
+  deleteCalorieRecord: (id: string) => void;
+  saveRunningSession: (
+    run: Omit<RunningSession, 'id' | 'dedupKey' | 'isPR'>,
+    allowDuplicate?: boolean
+  ) => { saved: boolean; duplicateOf?: RunningSession; isPR: boolean };
+  deleteRunningSession: (id: string) => void;
+  saveActiveWorkoutDraft: (draft: ActiveWorkoutDraft) => void;
+  clearActiveWorkoutDraft: () => void;
   replaceDatabase: (next: DatabaseState) => void;
   markBackupCompleted: () => void;
   resetAllData: () => void;
@@ -247,9 +268,21 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       setDb((prev) => {
         // Prevent duplicate session ID
         if (prev.workoutSessions.some((s) => s.id === session.id)) return prev;
-        return {
+        const calRec = calculateWorkoutSessionCalories(session, prev.profile.currentWeightKg);
+        const withWs: DatabaseState = {
           ...prev,
           workoutSessions: [session, ...prev.workoutSessions],
+          calorieRecords: [calRec, ...prev.calorieRecords.filter((c) => c.sourceId !== session.id)].slice(0, 300),
+          activeWorkoutDraft: undefined,
+        };
+        const perf = evaluateAthletePerformance(withWs);
+        const rec = evaluateSmartRecovery(withWs);
+        const wk = buildWeeklyAnalyticsSnapshot(withWs);
+        return {
+          ...withWs,
+          performanceRecords: [perf, ...prev.performanceRecords.filter((p) => p.date !== perf.date)].slice(0, 60),
+          recoveryRecords: [rec, ...prev.recoveryRecords.filter((r) => r.date !== rec.date)].slice(0, 60),
+          weeklyAnalytics: [wk, ...prev.weeklyAnalytics.filter((w) => w.weekStartISO !== wk.weekStartISO)].slice(0, 26),
         };
       });
       playSound('workout_finish', db.settings.soundEnabled);
@@ -1082,6 +1115,124 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     }));
   }, []);
 
+  const updateAthleteProfileMeta = useCallback(
+    (patch: Partial<AthleteProfileMeta>) => {
+      setDb((prev) => ({
+        ...prev,
+        athleteProfileMeta: {
+          ...prev.athleteProfileMeta,
+          ...patch,
+          updatedAt: new Date().toISOString(),
+        },
+      }));
+      toast('Athlete profile updated', 'success');
+    },
+    [toast]
+  );
+
+  const saveCalorieRecord = useCallback(
+    (record: Omit<CalorieRecord, 'id' | 'timestamp'>) => {
+      const entry: CalorieRecord = {
+        ...record,
+        id: `cal_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        timestamp: new Date().toISOString(),
+      };
+      setDb((prev) => {
+        const nextDb: DatabaseState = {
+          ...prev,
+          calorieRecords: [entry, ...prev.calorieRecords].slice(0, 300),
+        };
+        const wk = buildWeeklyAnalyticsSnapshot(nextDb);
+        return {
+          ...nextDb,
+          weeklyAnalytics: [wk, ...prev.weeklyAnalytics.filter((w) => w.weekStartISO !== wk.weekStartISO)].slice(0, 26),
+        };
+      });
+      toast(`Logged ${record.label} (~${record.caloriesBurned} kcal est.)`, 'success');
+    },
+    [toast]
+  );
+
+  const deleteCalorieRecord = useCallback((id: string) => {
+    setDb((prev) => ({
+      ...prev,
+      calorieRecords: prev.calorieRecords.filter((c) => c.id !== id),
+    }));
+  }, []);
+
+  const saveRunningSession = useCallback(
+    (
+      run: Omit<RunningSession, 'id' | 'dedupKey' | 'isPR'>,
+      allowDuplicate = false
+    ): { saved: boolean; duplicateOf?: RunningSession; isPR: boolean } => {
+      if (!allowDuplicate) {
+        const dup = isDuplicateRunningSession(db.runningSessions, {
+          date: run.date,
+          distanceKm: run.distanceKm,
+          durationSec: run.durationSec,
+          source: run.source,
+        });
+        if (dup) {
+          return { saved: false, duplicateOf: dup, isPR: false };
+        }
+      }
+
+      const prevBestPace = db.runningSessions
+        .filter((r) => Math.abs(r.distanceKm - run.distanceKm) <= 0.3 && r.paceMinPerKm > 0)
+        .reduce((best, r) => (r.paceMinPerKm < best ? r.paceMinPerKm : best), Infinity);
+      const isPR = run.distanceKm >= 0.4 && run.paceMinPerKm > 0 && run.paceMinPerKm < prevBestPace;
+
+      const entry: RunningSession = {
+        ...run,
+        id: `runs_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        dedupKey: `run:${run.date}:${Math.round(run.distanceKm * 100)}:${Math.round(run.durationSec / 10)}`,
+        isPR,
+      };
+
+      setDb((prev) => {
+        const nextDb: DatabaseState = {
+          ...prev,
+          runningSessions: [entry, ...prev.runningSessions].slice(0, 200),
+        };
+        const perf = evaluateAthletePerformance(nextDb);
+        const rec = evaluateSmartRecovery(nextDb);
+        const wk = buildWeeklyAnalyticsSnapshot(nextDb);
+        return {
+          ...nextDb,
+          performanceRecords: [perf, ...prev.performanceRecords.filter((p) => p.date !== perf.date)].slice(0, 60),
+          recoveryRecords: [rec, ...prev.recoveryRecords.filter((r) => r.date !== rec.date)].slice(0, 60),
+          weeklyAnalytics: [wk, ...prev.weeklyAnalytics.filter((w) => w.weekStartISO !== wk.weekStartISO)].slice(0, 26),
+        };
+      });
+
+      if (isPR) {
+        playSound('achievement', db.settings.soundEnabled);
+        triggerHaptic([70, 40, 110], db.settings.vibrationEnabled);
+        toast(`New running PR! ${run.distanceKm.toFixed(2)} km saved.`, 'success');
+      } else {
+        playSound('set_complete', db.settings.soundEnabled);
+        toast(`Run saved — ${run.distanceKm.toFixed(2)} km (~${run.caloriesBurned} kcal est.)`, 'success');
+      }
+      return { saved: true, isPR };
+    },
+    [db.runningSessions, db.settings.soundEnabled, db.settings.vibrationEnabled, toast]
+  );
+
+  const deleteRunningSession = useCallback((id: string) => {
+    setDb((prev) => ({
+      ...prev,
+      runningSessions: prev.runningSessions.filter((r) => r.id !== id),
+    }));
+  }, []);
+
+  const saveActiveWorkoutDraft = useCallback((draft: ActiveWorkoutDraft) => {
+    setDb((prev) => ({ ...prev, activeWorkoutDraft: draft }));
+  }, []);
+
+  const clearActiveWorkoutDraft = useCallback(() => {
+    setDb((prev) => ({ ...prev, activeWorkoutDraft: undefined }));
+  }, []);
+
   const replaceDatabase = useCallback(
     (next: DatabaseState) => {
       setDb(next);
@@ -1173,6 +1324,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     approveGeminiPlanProposal,
     dismissGeminiPlanProposal,
     saveGeminiReport,
+    updateAthleteProfileMeta,
+    saveCalorieRecord,
+    deleteCalorieRecord,
+    saveRunningSession,
+    deleteRunningSession,
+    saveActiveWorkoutDraft,
+    clearActiveWorkoutDraft,
     replaceDatabase,
     markBackupCompleted,
     resetAllData,

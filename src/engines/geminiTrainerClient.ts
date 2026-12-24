@@ -9,6 +9,11 @@ import {
 import { EXERCISES, getExerciseById } from '../data/exercises';
 import { ADAPTIVE_PROGRAMS } from './adaptiveEngine';
 import { estimate1RM, lastNDaysISO, todayISO } from './science';
+import {
+  evaluateAthletePerformance,
+  evaluateSmartRecovery,
+  getDailyCalorieSummary,
+} from './calorieEngine';
 
 /* ============================================================================
  * PRIVACY-SAFE ANONYMIZED CONTEXT BUILDERS (NO NAME, NO EMAIL, NO PII)
@@ -29,6 +34,8 @@ export function buildAnonymizedAthleteProfile(db: DatabaseState) {
     availableEquipment: db.adaptiveAssessment.availableEquipment,
     limitations: db.adaptiveAssessment.limitations,
     strengthBaseline: db.adaptiveAssessment.strength,
+    athleteCategory: db.athleteProfileMeta.athleteCategory,
+    fitnessLevel: db.athleteProfileMeta.fitnessLevel,
     preferredSwapsCount: Object.keys(db.exercisePreferences).length,
   };
 }
@@ -124,12 +131,21 @@ export function buildAnonymizedCoachContext(
     .slice(0, 8)
     .map((m) => `${m.subMuscle}: ${m.status} (${m.recoveryScore}% est${m.painFlagged ? ', PAIN' : ''})`);
   const todayPlan = db.adaptiveSchedule.find((d) => d.date === todayISO()) || db.adaptiveSchedule[0];
+  const dailyCal = getDailyCalorieSummary(db);
+  const perf = evaluateAthletePerformance(db);
+  const rec = evaluateSmartRecovery(db);
+  const totalRunKm = db.runningSessions.reduce((s, r) => s + r.distanceKm, 0);
 
   return [
     `Program: ${profile.programName} (${profile.daysPerWeek} days/wk, ${profile.minutesPerSession} min)`,
+    `Athlete Category: ${profile.athleteCategory} · Evaluated Level: ${perf.level} (${perf.overallScore}/100 — based on strength/endurance/running/consistency/form/recovery, never calories alone)`,
     `Profile: age ${profile.age}, ${profile.gender}, ${profile.heightCm}cm, ${profile.weightKg}kg -> target ${profile.targetWeightKg}kg, ${profile.experience}`,
     `Equipment: ${profile.availableEquipment.join(', ')}`,
     `Limitations: ${profile.limitations.join(', ') || 'none'}`,
+    `Today Energy (ESTIMATES): Resting BMR ${dailyCal.restingCaloriesBMR} kcal, Active ${dailyCal.totalActiveCalories} kcal (strength ${dailyCal.strengthCalories}, cardio ${dailyCal.cardioCalories}, walk ${dailyCal.walkingCalories}), Total ${dailyCal.totalDailyExpenditure} kcal`,
+    `Running History: ${db.runningSessions.length} sessions, ${totalRunKm.toFixed(1)} km total (${perf.runningBasis})`,
+    `Smart Recovery: ${rec.status} (${rec.recoveryScore}/100), ${rec.consecutiveWorkoutDays} consecutive training days, ${rec.painFlags7d} pain flags/7d`,
+    rec.warnings.length > 0 ? `Recovery Warnings: ${rec.warnings.join(' | ')}` : '',
     `Recorded totals: ${db.workoutSessions.length} workouts, ${db.exerciseFeedback.length} feedback logs, ${monitor.totalPRs} PRs`,
     `Consistency score: ${monitor.consistencyScore}/100 · Weekly completion: ${monitor.weeklySessionsCompleted}/${monitor.weeklySessionsTarget}`,
     `Today's assigned workout: ${todayPlan ? `${todayPlan.title} (${todayPlan.focusLabel})` : 'None yet'}`,
@@ -144,7 +160,9 @@ export function buildAnonymizedCoachContext(
             .join('\n')
         : 'No exercises recorded yet.'
     }`,
-  ].join('\n');
+  ]
+    .filter(Boolean)
+    .join('\n');
 }
 
 /* ============================================================================

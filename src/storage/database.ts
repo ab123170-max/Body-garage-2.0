@@ -9,7 +9,13 @@ import { todayISO } from '../engines/science';
 import { DEFAULT_CORE_DAILY_TARGETS, DEFAULT_WEEKLY_SCHEDULE } from '../data/coreTrainers';
 
 const STORAGE_KEY = 'musclemania_db_v1';
-const CURRENT_SCHEMA_VERSION = 6;
+const CURRENT_SCHEMA_VERSION = 7;
+
+export const DEFAULT_ATHLETE_PROFILE_META: DatabaseState['athleteProfileMeta'] = {
+  athleteCategory: 'muscle_building',
+  fitnessLevel: 'Intermediate',
+  updatedAt: new Date().toISOString(),
+};
 
 export const DEFAULT_NOTIFICATION_SETTINGS: DatabaseState['notificationSettings'] = {
   enabled: true,
@@ -128,6 +134,12 @@ export function createInitialDatabase(): DatabaseState {
     exerciseSwapsLog: [],
     notificationSettings: { ...DEFAULT_NOTIFICATION_SETTINGS, dismissedIds: [] },
     aiPlanProposals: [],
+    athleteProfileMeta: { ...DEFAULT_ATHLETE_PROFILE_META },
+    calorieRecords: [],
+    runningSessions: [],
+    performanceRecords: [],
+    recoveryRecords: [],
+    weeklyAnalytics: [],
   };
 }
 
@@ -201,6 +213,19 @@ function migrateDatabase(raw: Partial<DatabaseState>): DatabaseState {
     latestAiReport:
       raw.latestAiReport && typeof raw.latestAiReport === 'object' ? raw.latestAiReport : undefined,
     lastAiSyncAt: typeof raw.lastAiSyncAt === 'string' ? raw.lastAiSyncAt : undefined,
+    athleteProfileMeta:
+      raw.athleteProfileMeta && typeof raw.athleteProfileMeta === 'object'
+        ? { ...DEFAULT_ATHLETE_PROFILE_META, ...raw.athleteProfileMeta }
+        : { ...DEFAULT_ATHLETE_PROFILE_META },
+    calorieRecords: Array.isArray(raw.calorieRecords) ? raw.calorieRecords : [],
+    runningSessions: Array.isArray(raw.runningSessions) ? raw.runningSessions : [],
+    performanceRecords: Array.isArray(raw.performanceRecords) ? raw.performanceRecords : [],
+    recoveryRecords: Array.isArray(raw.recoveryRecords) ? raw.recoveryRecords : [],
+    weeklyAnalytics: Array.isArray(raw.weeklyAnalytics) ? raw.weeklyAnalytics : [],
+    activeWorkoutDraft:
+      raw.activeWorkoutDraft && typeof raw.activeWorkoutDraft === 'object'
+        ? raw.activeWorkoutDraft
+        : undefined,
     lastBackupAt: raw.lastBackupAt,
   };
 }

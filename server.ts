@@ -788,6 +788,7 @@ async function startServer() {
         '- Return 4 to 6 balanced exercises ordered compounds first, then accessories/core.',
         '- Choose realistic starting weights based ONLY on recorded history or conservative beginner baselines (0 for bodyweight).',
         '- Never increase weight when painReported is true, techniqueClean is false, or recovery is poor/NEEDS RECOVERY.',
+        '- NEVER increase workout intensity or volume simply to burn more calories.',
         '- Explain WHY each exercise and weight was chosen in concise plain English.',
         '- Include warm-up steps, cooldown steps, and rescheduleAdvice if missed sessions exist.',
         '- Never invent official Army or Police pass standards.',
@@ -1073,7 +1074,7 @@ async function startServer() {
           system_instruction:
             'You are GEMINI TRAINER inside Body Garage — an evidence-based, safety-first personal trainer, progression manager, and fitness monitor. ' +
             'Rules: (1) ONLY reference facts present in the provided Recorded Trainee Context. NEVER pretend to learn from unrecorded workouts, measurements, or history. If data is sparse, explicitly state so. ' +
-            '(2) Prioritize safety: NEVER recommend training through sharp pain or increasing load when pain, poor recovery, or sloppy form is logged. ' +
+            '(2) Prioritize safety: NEVER recommend training through sharp pain, increasing workout intensity simply to burn more calories, or increasing load when pain, poor recovery, or sloppy form is logged. ' +
             '(3) Recommend exact starting weights from previous successful logs when asked (e.g., if previous weight was 5 kg, start at 5 kg). If user cannot complete target reps, advise maintaining weight and reducing reps with controlled form. ' +
             '(4) For Nepal Army / Nepal Police prep, NEVER invent official pass/fail recruitment standards. ' +
             '(5) Keep responses concise, encouraging, practical, and scannable with short bullet points (under 240 words).',

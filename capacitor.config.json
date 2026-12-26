@@ -1,0 +1,8 @@
+{
+  "appId": "com.bodygarage.app",
+  "appName": "Body Garage",
+  "webDir": "dist",
+  "android": {
+    "allowMixedContent": false
+  }
+}

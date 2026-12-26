@@ -3,7 +3,6 @@ name: Build Body Garage Android APK
 on:
   workflow_dispatch:
   push:
-    branches: [main]
     paths:
       - 'src/**'
       - 'public/**'

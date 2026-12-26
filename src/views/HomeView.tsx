@@ -1,9 +1,11 @@
 import { useMemo } from 'react';
 import {
+  AlarmClock,
   ArrowRight,
   Award,
   Brain,
   CheckCircle2,
+  Clock,
   Droplets,
   Flame,
   Footprints,
@@ -20,6 +22,7 @@ import { getExerciseById } from '../data/exercises';
 import {
   calculateBMI,
   estimateBodyFatPct,
+  formatDuration,
   formatWeight,
   todayISO,
 } from '../engines/science';
@@ -31,6 +34,8 @@ import {
 } from '../engines/analytics';
 import { assessDeloadStatus } from '../engines/progression';
 import { sumMacros } from '../engines/nutrition';
+import { formatTime12h, getNextUpcomingRoutineItem } from '../engines/routineAlarmEngine';
+import { buildMonitoringPeriodReport, checkMissedScheduledWorkout } from '../engines/workoutMonitoringEngine';
 import { MetaRow, ProgressRing, SafeImage } from '../components/ui/Primitives';
 
 export function HomeView() {
@@ -79,6 +84,29 @@ export function HomeView() {
     db.activityRecords,
     db.profile.trainingDaysPerWeek
   );
+
+  // Unified Daily Routine & AI Monitoring snapshot
+  const routineNext = useMemo(() => getNextUpcomingRoutineItem(db), [db]);
+  const routineSummary = useMemo(() => {
+    const enabledItems = db.routineState.items.filter((i) => i.enabled);
+    const doneSet = new Set(
+      db.routineState.completions
+        .filter((c) => c.date === today && c.status === 'completed')
+        .map((c) => c.itemId)
+    );
+    const skipSet = new Set(
+      db.routineState.completions
+        .filter((c) => c.date === today && c.status === 'skipped')
+        .map((c) => c.itemId)
+    );
+    const completed = enabledItems.filter((i) => doneSet.has(i.id)).length;
+    const skipped = enabledItems.filter((i) => skipSet.has(i.id)).length;
+    const pending = Math.max(0, enabledItems.length - completed - skipped);
+    return { total: enabledItems.length, completed, skipped, pending };
+  }, [db.routineState.items, db.routineState.completions, today]);
+  const weeklyMonitor = useMemo(() => buildMonitoringPeriodReport(db, 'weekly'), [db]);
+  const dailyMonitor = useMemo(() => buildMonitoringPeriodReport(db, 'daily'), [db]);
+  const missedWorkoutToday = useMemo(() => checkMissedScheduledWorkout(db), [db]);
 
   const handleStartNextWorkout = () => {
     const targetRepsByEx: Record<string, string> = {};
@@ -178,10 +206,10 @@ export function HomeView() {
             </div>
             <button
               onClick={() => setShowOnboarding(true)}
-              aria-label="Edit profile setup"
-              className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl text-[#5A6270] dark:text-[#949BA6] hover:bg-slate-100 dark:hover:bg-[#1C2027]"
+              className="min-h-[42px] px-3.5 rounded-xl border border-[#E2E5EA] dark:border-[#262C36] bg-[#F5F6F8] dark:bg-[#171B22] hover:border-orange-500/50 text-xs font-bold text-[#111318] dark:text-white flex items-center gap-1.5 whitespace-nowrap shrink-0"
             >
-              <SlidersHorizontal className="w-4 h-4" />
+              <SlidersHorizontal className="w-3.5 h-3.5 text-orange-500" />
+              Edit Profile
             </button>
           </div>
 
@@ -249,6 +277,85 @@ export function HomeView() {
           </div>
         )
       )}
+
+      {/* MISSED SCHEDULED WORKOUT ALERT (Gentle, non-shaming!) */}
+      {missedWorkoutToday && (
+        <div className="rounded-2xl bg-amber-500/10 border border-amber-500/35 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+          <div>
+            <p className="font-bold text-amber-900 dark:text-amber-200 flex items-center gap-1.5">
+              <Clock className="w-4 h-4 text-amber-600 dark:text-amber-400" />
+              Missed Today&apos;s Scheduled Window: {missedWorkoutToday.title}
+            </p>
+            <p className="text-amber-800/90 dark:text-amber-200/80 mt-0.5">
+              You can still train now, condense to a short session, or reschedule to recovery inside Body Garage.
+            </p>
+          </div>
+          <button
+            onClick={openBodyGarage}
+            className="min-h-[40px] px-4 rounded-xl bg-amber-600 hover:bg-amber-500 text-white font-bold whitespace-nowrap shrink-0"
+          >
+            Reschedule / Train
+          </button>
+        </div>
+      )}
+
+      {/* DAILY ROUTINE & AI WORKOUT MONITORING DASHBOARD CARD */}
+      <section className="rounded-2xl bg-white dark:bg-[#13161B] border border-[#E2E5EA] dark:border-[#222730] p-5 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h3 className="text-base font-bold text-[#111318] dark:text-white flex items-center gap-2">
+              <AlarmClock className="w-4 h-4 text-orange-500" />
+              Today&apos;s Routine &amp; Workout Compliance
+            </h3>
+            <p className="text-xs text-[#5A6270] dark:text-[#949BA6] mt-0.5">
+              {routineNext.item
+                ? `Next up: ${routineNext.item.title} at ${formatTime12h(routineNext.item.timeHHMM)}`
+                : 'All scheduled daily activities reviewed.'}
+            </p>
+          </div>
+          <button
+            onClick={openBodyGarage}
+            className="min-h-[38px] px-3.5 rounded-xl bg-orange-600/12 text-orange-700 dark:text-orange-300 hover:bg-orange-600 hover:text-white text-xs font-bold flex items-center gap-1.5 whitespace-nowrap"
+          >
+            Open Planner <ArrowRight className="w-3.5 h-3.5" />
+          </button>
+        </div>
+
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+          <div className="rounded-xl bg-[#F5F6F8] dark:bg-[#171B22] p-3">
+            <p className="text-[#5A6270] dark:text-[#949BA6]">Routine Activities</p>
+            <p className="font-mono-num text-lg font-extrabold text-[#111318] dark:text-white">
+              {routineSummary.completed}/{routineSummary.total}
+            </p>
+            <p className="text-[10px] text-[#5A6270]">
+              {routineSummary.pending} pending · {routineSummary.skipped} skipped
+            </p>
+          </div>
+          <div className="rounded-xl bg-[#F5F6F8] dark:bg-[#171B22] p-3">
+            <p className="text-[#5A6270] dark:text-[#949BA6]">Weekly Completion</p>
+            <p className="font-mono-num text-lg font-extrabold text-emerald-600 dark:text-emerald-400">
+              {weeklyMonitor.consistencyPct}%
+            </p>
+            <p className="text-[10px] text-[#5A6270]">
+              {weeklyMonitor.completedWorkouts}/{weeklyMonitor.plannedWorkouts} workouts (avg {weeklyMonitor.avgCompliancePct}% comp.)
+            </p>
+          </div>
+          <div className="rounded-xl bg-[#F5F6F8] dark:bg-[#171B22] p-3">
+            <p className="text-[#5A6270] dark:text-[#949BA6]">Workout Duration</p>
+            <p className="font-mono-num text-lg font-extrabold text-[#111318] dark:text-white">
+              {formatDuration(dailyMonitor.totalDurationSec)}
+            </p>
+            <p className="text-[10px] text-[#5A6270]">Today logged</p>
+          </div>
+          <div className="rounded-xl bg-[#F5F6F8] dark:bg-[#171B22] p-3">
+            <p className="text-[#5A6270] dark:text-[#949BA6]">Est. Burn Today</p>
+            <p className="font-mono-num text-lg font-extrabold text-orange-600 dark:text-orange-400">
+              ~{todayCardioCal + dailyMonitor.estimatedCalories} kcal
+            </p>
+            <p className="text-[10px] text-[#5A6270]">Cardio + training est.</p>
+          </div>
+        </div>
+      </section>
 
       {/* BODY GARAGE ADAPTIVE AI TRAINER ENTRY CARD */}
       <div className="rounded-2xl bg-orange-600/8 border border-orange-500/30 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">

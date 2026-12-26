@@ -36,10 +36,13 @@ import {
   TempoPreferences,
   TempoSessionLog,
   UserProfile,
+  VideoMappingOverride,
   WeightRecord,
   WorkoutSession,
 } from '../types/fitness';
 import {
+  RoutineAdaptationReason,
+  adaptDailyRoutine,
   buildVoiceAnnouncement,
   currentHHMM,
   generatePersonalizedRoutine,
@@ -48,6 +51,10 @@ import {
   timeToMinutes,
 } from '../engines/routineAlarmEngine';
 import {
+  WorkoutDayPresetId,
+  buildSmartWorkoutSequence,
+} from '../engines/workoutSequenceEngine';
+import {
   sendSystemNotification,
   speakAlarmAnnouncement,
   startLoopingAlarm,
@@ -55,9 +62,16 @@ import {
 } from '../engines/alarmAudio';
 import {
   clearDatabaseStorage,
+  hasExistingUserRecords,
   loadDatabase,
-  saveDatabase,
+  saveDatabaseWithQuotaFallback,
+  verifyProfileSaved,
 } from '../storage/database';
+import {
+  clearIndexedDb,
+  loadSnapshotFromIndexedDb,
+  syncStateToIndexedDb,
+} from '../storage/indexedDb';
 import { calculateNutritionTargets, NutritionTargets, todayISO } from '../engines/science';
 import { FOOD_DATABASE } from '../data/foods';
 import { DEFAULT_WEEKLY_SCHEDULE } from '../data/coreTrainers';
@@ -78,6 +92,17 @@ import {
   evaluateSmartRecovery,
   isDuplicateRunningSession,
 } from '../engines/calorieEngine';
+import { isCloudBackendConfigured } from '../config/appVersion';
+import {
+  SyncMetadataState,
+  clearSyncQueue,
+  computeSyncStatus,
+  enqueueSyncChange,
+  loadLastSyncedAt,
+  loadSyncQueue,
+  pushAndPullSync,
+} from '../engines/syncEngine';
+import { UpdateCheckResult, checkForAppUpdate } from '../engines/updateChecker';
 
 export interface ActiveTrainerDraft {
   programId?: string;
@@ -121,6 +146,11 @@ interface AppContextValue {
   nutritionTargets: NutritionTargets;
   allFoods: FoodItem[];
   updateProfile: (patch: Partial<UserProfile>) => void;
+  saveProfileWithVerification: (
+    profilePatch: Partial<UserProfile>,
+    settingsPatch?: Partial<ApplicationSettings>,
+    assessmentPatch?: Partial<AdaptiveAssessment>
+  ) => { ok: boolean; error?: string };
   updateSettings: (patch: Partial<ApplicationSettings>) => void;
   addWorkoutSession: (session: WorkoutSession) => void;
   deleteWorkoutSession: (id: string) => void;
@@ -204,6 +234,11 @@ interface AppContextValue {
   completeRoutineItem: (itemId: string, status?: 'completed' | 'skipped', date?: string) => void;
   rescheduleRoutineItem: (itemId: string, newTimeHHMM: string) => void;
   updateRoutineItem: (itemId: string, patch: Partial<RoutineItem>) => void;
+  addRoutineItem: (item: Omit<RoutineItem, 'id'>) => void;
+  deleteRoutineItem: (itemId: string) => void;
+  swapRoutineItemOrder: (itemId: string, direction: 'up' | 'down') => void;
+  adaptDailyRoutineForReason: (reason: RoutineAdaptationReason) => void;
+  updateAdaptiveScheduleDay: (date: string, choice: Exclude<WorkoutDayPresetId, 'today'> | 'recovery') => void;
   updateRoutinePreferences: (patch: Partial<RoutinePreferences>) => void;
   regenerateDailyRoutine: (silent?: boolean, prefsOverride?: RoutinePreferences) => void;
   replaceDatabase: (next: DatabaseState) => void;
@@ -213,6 +248,14 @@ interface AppContextValue {
   toasts: ToastMessage[];
   dismissToast: (id: string) => void;
   storageError: boolean;
+  syncMeta: SyncMetadataState;
+  isSyncing: boolean;
+  triggerManualSync: (accessToken?: string) => Promise<void>;
+  updateInfo: UpdateCheckResult | null;
+  isCheckingUpdate: boolean;
+  checkForUpdatesNow: () => Promise<void>;
+  saveVideoOverride: (override: Omit<VideoMappingOverride, 'updatedAt'>) => void;
+  removeVideoOverride: (exerciseKey: string) => void;
 }
 
 const AppContext = createContext<AppContextValue | null>(null);
@@ -222,6 +265,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [activeTab, setActiveTab] = useState<NavTab>('home');
   const [showSettings, setShowSettings] = useState(false);
   const [showOnboarding, setShowOnboarding] = useState(false);
+  const autoLaunchCheckedRef = React.useRef(false);
   const [showMentor, setShowMentor] = useState(false);
   const [mentorInit, setMentorInit] = useState<AppContextValue['mentorInit']>({});
   const [trainerDraft, setTrainerDraft] = useState<ActiveTrainerDraft | null>(null);
@@ -231,12 +275,101 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
   const [storageError, setStorageError] = useState(false);
   const [activeAlarm, setActiveAlarm] = useState<RoutineItem | null>(null);
+  const cloudConfigured = useMemo(() => isCloudBackendConfigured(), []);
+  const [isOnline, setIsOnline] = useState<boolean>(() =>
+    typeof navigator === 'undefined' ? true : navigator.onLine
+  );
+  const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(() => loadLastSyncedAt());
+  const [lastSyncError, setLastSyncError] = useState<string | null>(null);
+  const [pendingSyncCount, setPendingSyncCount] = useState<number>(() => loadSyncQueue().length);
+  const [isSyncing, setIsSyncing] = useState(false);
+  const [updateInfo, setUpdateInfo] = useState<UpdateCheckResult | null>(null);
+  const [isCheckingUpdate, setIsCheckingUpdate] = useState(false);
+  const dbRef = React.useRef(db);
+  dbRef.current = db;
+  const firstSyncTrackRef = React.useRef(true);
+  const skipNextEnqueueRef = React.useRef(false);
 
-  // Persist to localStorage whenever state updates
+  // One-time recovery hydration from IndexedDB if localStorage was empty or quota-trimmed progress photos
   useEffect(() => {
-    const ok = saveDatabase(db);
-    setStorageError(!ok);
-  }, [db]);
+    let active = true;
+    const hadLocalKey = (() => {
+      try {
+        return Boolean(localStorage.getItem('musclemania_db_v1'));
+      } catch {
+        return false;
+      }
+    })();
+
+    void loadSnapshotFromIndexedDb().then((snap) => {
+      if (!active || !snap) return;
+      if (!hadLocalKey) {
+        const hasData =
+          (snap.workoutSessions?.length || 0) > 0 ||
+          (snap.foodLogs?.length || 0) > 0 ||
+          (snap.progressPhotos?.length || 0) > 0 ||
+          Boolean(snap.profile?.onboardingCompleted);
+        if (hasData) {
+          setDb(snap);
+        }
+        return;
+      }
+      // Restore full-resolution photo dataUrls if localStorage quota fallback trimmed them
+      if (Array.isArray(snap.progressPhotos) && snap.progressPhotos.length > 0) {
+        const photoMap = new Map(snap.progressPhotos.map((p) => [p.id, p]));
+        setDb((prev) => {
+          const needsRestore = prev.progressPhotos.some(
+            (p) => !p.dataUrl && Boolean(photoMap.get(p.id)?.dataUrl)
+          );
+          if (!needsRestore) return prev;
+          return {
+            ...prev,
+            progressPhotos: prev.progressPhotos.map((p) => {
+              const idbPhoto = photoMap.get(p.id);
+              return !p.dataUrl && idbPhoto?.dataUrl ? { ...p, dataUrl: idbPhoto.dataUrl } : p;
+            }),
+          };
+        });
+      }
+    });
+
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  // Persist synchronously to localStorage (with photo-offload fallback) and mirror to IndexedDB
+  useEffect(() => {
+    const res = saveDatabaseWithQuotaFallback(db);
+    setStorageError(!res.ok);
+
+    if (firstSyncTrackRef.current) {
+      firstSyncTrackRef.current = false;
+    } else if (skipNextEnqueueRef.current) {
+      skipNextEnqueueRef.current = false;
+    } else if (cloudConfigured) {
+      const q = enqueueSyncChange('local_state_change');
+      setPendingSyncCount(q.length);
+    }
+
+    const timer = window.setTimeout(() => {
+      void syncStateToIndexedDb(db);
+    }, 500);
+    return () => window.clearTimeout(timer);
+  }, [db, cloudConfigured]);
+
+  // Automatically open profile setup once for genuinely new users (never forces existing users)
+  useEffect(() => {
+    if (autoLaunchCheckedRef.current) return;
+    autoLaunchCheckedRef.current = true;
+    const timer = window.setTimeout(() => {
+      if (!hasExistingUserRecords(db)) {
+        setShowOnboarding(true);
+      }
+    }, 250);
+    return () => window.clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // Sync Tailwind .dark class on <html>
   useEffect(() => {
@@ -275,6 +408,81 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       },
     }));
   }, []);
+
+  const saveProfileWithVerification = useCallback(
+    (
+      profilePatch: Partial<UserProfile>,
+      settingsPatch?: Partial<ApplicationSettings>,
+      assessmentPatch?: Partial<AdaptiveAssessment>
+    ): { ok: boolean; error?: string } => {
+      const updatedAt = new Date().toISOString();
+      const nextProfile: UserProfile = {
+        ...db.profile,
+        ...profilePatch,
+        updatedAt,
+      };
+      const nextSettings: ApplicationSettings = {
+        ...db.settings,
+        ...(settingsPatch || {}),
+      };
+      const nextAssessment: AdaptiveAssessment = {
+        ...db.adaptiveAssessment,
+        ...(assessmentPatch || {}),
+        availableEquipment: profilePatch.equipment ?? assessmentPatch?.availableEquipment ?? db.adaptiveAssessment.availableEquipment,
+        daysPerWeek: profilePatch.trainingDaysPerWeek ?? assessmentPatch?.daysPerWeek ?? db.adaptiveAssessment.daysPerWeek,
+        limitations: profilePatch.injuries ?? assessmentPatch?.limitations ?? db.adaptiveAssessment.limitations,
+        limitationNotes: profilePatch.injuryNotes ?? assessmentPatch?.limitationNotes ?? db.adaptiveAssessment.limitationNotes,
+        updatedAt,
+      };
+
+      // Preserve ALL existing history (workoutSessions, weightRecords, foodLogs, photos, etc.)
+      const nextDbBase: DatabaseState = {
+        ...db,
+        profile: nextProfile,
+        settings: nextSettings,
+        adaptiveAssessment: nextAssessment,
+      };
+      const freshRoutine = generatePersonalizedRoutine(nextDbBase);
+      const preservedCustom = db.routineState.items.filter((i) => i.isUserEdited || i.id.startsWith('rt_custom_'));
+      const mergedRoutine = [
+        ...freshRoutine.map((fi) => preservedCustom.find((c) => c.id === fi.id) || fi),
+        ...preservedCustom.filter((c) => !freshRoutine.some((fi) => fi.id === c.id)),
+      ];
+      const nextDb: DatabaseState = {
+        ...nextDbBase,
+        adaptiveSchedule: generateAdaptiveSchedule(nextDbBase),
+        routineState: {
+          ...nextDbBase.routineState,
+          items: mergedRoutine,
+          preferences: {
+            ...nextDbBase.routineState.preferences,
+            generatedFromProfileAt: updatedAt,
+          },
+        },
+      };
+
+      const saved = saveDatabaseWithQuotaFallback(nextDb);
+      if (!saved.ok) {
+        return {
+          ok: false,
+          error: 'Could not save your profile to device storage. Storage may be full or blocked.',
+        };
+      }
+      const verified = verifyProfileSaved(updatedAt);
+      if (!verified) {
+        return {
+          ok: false,
+          error: 'Profile save could not be verified. Please try again.',
+        };
+      }
+
+      setDb(nextDb);
+      setStorageError(false);
+      void syncStateToIndexedDb(nextDb);
+      return { ok: true };
+    },
+    [db]
+  );
 
   const updateSettings = useCallback((patch: Partial<ApplicationSettings>) => {
     setDb((prev) => ({
@@ -1583,6 +1791,123 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     }));
   }, []);
 
+  const addRoutineItem = useCallback(
+    (item: Omit<RoutineItem, 'id'>) => {
+      const id = `rt_custom_${Date.now()}`;
+      setDb((prev) => ({
+        ...prev,
+        routineState: {
+          ...prev.routineState,
+          items: [...prev.routineState.items, { ...item, id, isUserEdited: true }],
+        },
+      }));
+      toast(`Added "${item.title}" to daily routine`, 'success');
+    },
+    [toast]
+  );
+
+  const deleteRoutineItem = useCallback(
+    (itemId: string) => {
+      setDb((prev) => ({
+        ...prev,
+        routineState: {
+          ...prev.routineState,
+          items: prev.routineState.items.filter((it) => it.id !== itemId),
+        },
+      }));
+      toast('Routine item removed');
+    },
+    [toast]
+  );
+
+  const swapRoutineItemOrder = useCallback(
+    (itemId: string, direction: 'up' | 'down') => {
+      setDb((prev) => {
+        const sorted = [...prev.routineState.items].sort(
+          (a, b) => timeToMinutes(a.timeHHMM) - timeToMinutes(b.timeHHMM)
+        );
+        const idx = sorted.findIndex((it) => it.id === itemId);
+        const targetIdx = direction === 'up' ? idx - 1 : idx + 1;
+        if (idx < 0 || targetIdx < 0 || targetIdx >= sorted.length) return prev;
+        const aTime = sorted[idx].timeHHMM;
+        const bTime = sorted[targetIdx].timeHHMM;
+        const nextItems = sorted.map((it, i) => {
+          if (i === idx) return { ...it, timeHHMM: bTime, isUserEdited: true };
+          if (i === targetIdx) return { ...it, timeHHMM: aTime, isUserEdited: true };
+          return it;
+        });
+        return {
+          ...prev,
+          routineState: {
+            ...prev.routineState,
+            items: nextItems,
+          },
+        };
+      });
+    },
+    []
+  );
+
+  const adaptDailyRoutineForReason = useCallback(
+    (reason: RoutineAdaptationReason) => {
+      setDb((prev) => {
+        const { items, note } = adaptDailyRoutine(prev, reason);
+        toast(note, 'success');
+        return {
+          ...prev,
+          routineState: {
+            ...prev.routineState,
+            items,
+          },
+        };
+      });
+    },
+    [toast]
+  );
+
+  const updateAdaptiveScheduleDay = useCallback(
+    (date: string, choice: Exclude<WorkoutDayPresetId, 'today'> | 'recovery') => {
+      setDb((prev) => {
+        const nextSchedule = prev.adaptiveSchedule.map((day) => {
+          if (day.date !== date) return day;
+          if (choice === 'recovery') {
+            return {
+              ...day,
+              title: 'Active Recovery & Mobility',
+              focusLabel: 'Recovery · Walking · Sleep',
+              isRecoveryDay: true,
+              estimatedMinutes: 20,
+              muscleGroups: ['Full Body' as const],
+              exercises: [],
+              coachBriefing:
+                'Manually set as a recovery day to support energy, mobility, and joint comfort. All past workout history is preserved.',
+              status: 'adjusted' as const,
+            };
+          }
+          const built = buildSmartWorkoutSequence(choice, prev);
+          return {
+            ...built,
+            id: day.id,
+            date: day.date,
+            dayIndex: day.dayIndex,
+            status: 'adjusted' as const,
+          };
+        });
+        return {
+          ...prev,
+          adaptiveSchedule: nextSchedule,
+        };
+      });
+      toast(
+        choice === 'recovery'
+          ? `Set ${date} as Active Recovery Day (history preserved)`
+          : `Updated ${date} to smart ${choice.replace('_', ' ')} workout (history preserved)`,
+        'success'
+      );
+    },
+    [toast]
+  );
+
   const updateRoutinePreferences = useCallback((patch: Partial<RoutinePreferences>) => {
     setDb((prev) => ({
       ...prev,
@@ -1739,9 +2064,131 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const resetAllData = useCallback(() => {
     const fresh = clearDatabaseStorage();
+    void clearIndexedDb();
+    clearSyncQueue();
+    setPendingSyncCount(0);
+    setLastSyncError(null);
     setDb(fresh);
     toast('All local data cleared', 'warning');
   }, [toast]);
+
+  const checkForUpdatesNow = useCallback(async () => {
+    setIsCheckingUpdate(true);
+    try {
+      const res = await checkForAppUpdate();
+      setUpdateInfo(res);
+    } finally {
+      setIsCheckingUpdate(false);
+    }
+  }, []);
+
+  const saveVideoOverride = useCallback(
+    (override: Omit<VideoMappingOverride, 'updatedAt'>) => {
+      const entry: VideoMappingOverride = {
+        ...override,
+        updatedAt: new Date().toISOString(),
+      };
+      setDb((prev) => ({
+        ...prev,
+        videoOverrides: {
+          ...(prev.videoOverrides || {}),
+          [entry.exerciseKey]: entry,
+        },
+      }));
+      toast(`Saved verified video mapping for ${entry.exerciseName}`, 'success');
+    },
+    [toast]
+  );
+
+  const removeVideoOverride = useCallback(
+    (exerciseKey: string) => {
+      setDb((prev) => {
+        const next = { ...(prev.videoOverrides || {}) };
+        delete next[exerciseKey];
+        return { ...prev, videoOverrides: next };
+      });
+      toast('Removed custom video mapping', 'neutral');
+    },
+    [toast]
+  );
+
+  const triggerManualSync = useCallback(
+    async (accessToken?: string) => {
+      if (isSyncing) return;
+      if (!cloudConfigured) {
+        setLastSyncError(null);
+        toast('Cloud backend not configured — running in Local-Only Mode.', 'neutral');
+        return;
+      }
+      setIsSyncing(true);
+      try {
+        const res = await pushAndPullSync(dbRef.current, accessToken);
+        if (res.notConfigured) {
+          setLastSyncError(null);
+          toast('Cloud backend not configured — running in Local-Only Mode.', 'neutral');
+          return;
+        }
+        if (!res.ok) {
+          setLastSyncError(res.error || 'Synchronization failed.');
+          toast(res.error || 'Synchronization failed.', 'warning');
+          return;
+        }
+        if (res.merged) {
+          skipNextEnqueueRef.current = true;
+          setDb(res.merged);
+        }
+        const syncedAt = res.syncedAt || new Date().toISOString();
+        setLastSyncedAt(syncedAt);
+        setLastSyncError(null);
+        setPendingSyncCount(0);
+        toast('Web & device data synchronized.', 'success');
+      } finally {
+        setIsSyncing(false);
+      }
+    },
+    [cloudConfigured, isSyncing, toast]
+  );
+
+  // Listen to browser/Android connectivity events and retry queued syncs when back online
+  useEffect(() => {
+    const handleOnline = () => {
+      setIsOnline(true);
+      if (cloudConfigured && loadSyncQueue().length > 0) {
+        void triggerManualSync();
+      }
+    };
+    const handleOffline = () => setIsOnline(false);
+    window.addEventListener('online', handleOnline);
+    window.addEventListener('offline', handleOffline);
+    return () => {
+      window.removeEventListener('online', handleOnline);
+      window.removeEventListener('offline', handleOffline);
+    };
+  }, [cloudConfigured, triggerManualSync]);
+
+  // Perform a single quiet update manifest check on mount when online
+  useEffect(() => {
+    if (typeof navigator !== 'undefined' && navigator.onLine) {
+      void checkForUpdatesNow();
+    }
+  }, [checkForUpdatesNow]);
+
+  const syncMeta: SyncMetadataState = useMemo(
+    () => ({
+      status: computeSyncStatus({
+        isOnline,
+        cloudConfigured,
+        pendingCount: pendingSyncCount,
+        lastError: lastSyncError,
+      }),
+      lastSyncedAt,
+      lastError: lastSyncError,
+      pendingCount: pendingSyncCount,
+      cloudConfigured,
+      isOnline,
+    }),
+    [isOnline, cloudConfigured, pendingSyncCount, lastSyncError, lastSyncedAt]
+  );
 
   const value: AppContextValue = {
     db,
@@ -1761,6 +2208,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     nutritionTargets,
     allFoods,
     updateProfile,
+    saveProfileWithVerification,
     updateSettings,
     addWorkoutSession,
     deleteWorkoutSession,
@@ -1839,6 +2287,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     completeRoutineItem,
     rescheduleRoutineItem,
     updateRoutineItem,
+    addRoutineItem,
+    deleteRoutineItem,
+    swapRoutineItemOrder,
+    adaptDailyRoutineForReason,
+    updateAdaptiveScheduleDay,
     updateRoutinePreferences,
     regenerateDailyRoutine,
     replaceDatabase,
@@ -1848,6 +2301,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     toasts,
     dismissToast,
     storageError,
+    syncMeta,
+    isSyncing,
+    triggerManualSync,
+    updateInfo,
+    isCheckingUpdate,
+    checkForUpdatesNow,
+    saveVideoOverride,
+    removeVideoOverride,
   };
 
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;

@@ -176,6 +176,53 @@ export interface GeminiApiResult<T> {
   code?: string;
 }
 
+export interface GeminiPingResult {
+  ok: boolean;
+  model: string;
+  latencyMs?: number;
+  reply?: string;
+  error?: string;
+  code?: string;
+}
+
+export async function pingGeminiServer(): Promise<GeminiPingResult> {
+  try {
+    const res = await fetch('/api/gemini-trainer/ping', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+    });
+    const json = (await res.json()) as {
+      ok?: boolean;
+      model?: string;
+      latencyMs?: number;
+      reply?: string;
+      error?: string;
+      code?: string;
+    };
+    if (!res.ok || !json.ok) {
+      return {
+        ok: false,
+        model: json.model || 'gemini-helium',
+        error: json.error || 'Gemini connection test failed.',
+        code: json.code,
+      };
+    }
+    return {
+      ok: true,
+      model: json.model || 'gemini-helium',
+      latencyMs: json.latencyMs,
+      reply: json.reply,
+    };
+  } catch {
+    return {
+      ok: false,
+      model: 'gemini-helium',
+      error: 'Server unreachable or offline. Check your connection and try again.',
+      code: 'OFFLINE',
+    };
+  }
+}
+
 export async function requestGeminiWorkoutPlan(
   db: DatabaseState,
   subMuscleMap: Record<SubMuscleId, SubMuscleRecoverySnapshot>,

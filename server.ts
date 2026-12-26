@@ -46,11 +46,33 @@ function checkRateLimit(req: Request, res: Response): boolean {
   return true;
 }
 
-async function callWithRetry<T>(fn: () => Promise<T>, maxAttempts = 2): Promise<T> {
+function withTimeout<T>(promise: Promise<T>, timeoutMs: number, label = 'Request'): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => {
+      const err = new Error(`${label} timed out after ${Math.round(timeoutMs / 1000)}s. Please try again.`) as Error & {
+        status?: number;
+      };
+      err.status = 504;
+      reject(err);
+    }, timeoutMs);
+    promise.then(
+      (val) => {
+        clearTimeout(timer);
+        resolve(val);
+      },
+      (err) => {
+        clearTimeout(timer);
+        reject(err);
+      }
+    );
+  });
+}
+
+async function callWithRetry<T>(fn: () => Promise<T>, maxAttempts = 2, timeoutMs = 25_000): Promise<T> {
   let lastErr: unknown;
   for (let attempt = 0; attempt < maxAttempts; attempt++) {
     try {
-      return await fn();
+      return await withTimeout(fn(), timeoutMs, 'Gemini request');
     } catch (err) {
       lastErr = err;
       const status = typeof (err as { status?: number })?.status === 'number' ? (err as { status: number }).status : 0;
@@ -368,6 +390,7 @@ function handleApiError(res: Response, err: unknown) {
 
 async function startServer() {
   const app = express();
+  app.set('trust proxy', 1);
   app.use(express.json({ limit: '256kb' }));
 
   // Health check
@@ -376,11 +399,172 @@ async function startServer() {
       ok: true,
       model: MODEL_NAME,
       geminiConfigured: Boolean(process.env.GEMINI_API_KEY),
+      rateLimitPerMinute: RATE_LIMIT_MAX_REQ,
+      endpoints: [
+        '/api/health',
+        '/api/gemini-trainer/ping',
+        '/api/gemini-trainer/plan',
+        '/api/gemini-trainer/report',
+        '/api/gemini-trainer/nutrition',
+        '/api/adaptive/coach',
+        '/api/mentor/chat',
+        '/api/mentor/videos',
+        '/api/videos/search',
+      ],
     });
+  });
+
+  // Live Gemini connectivity test endpoint (measures actual upstream response time)
+  app.post('/api/gemini-trainer/ping', async (req: Request, res: Response) => {
+    if (!checkRateLimit(req, res)) return;
+    if (!process.env.GEMINI_API_KEY) {
+      res.status(503).json({
+        ok: false,
+        code: 'KEY_MISSING',
+        model: MODEL_NAME,
+        error: 'Gemini API key is not configured yet. Please check Settings > Secrets.',
+      });
+      return;
+    }
+    const startedAt = Date.now();
+    try {
+      const interaction = await callWithRetry(
+        () =>
+          ai.interactions.create({
+            model: MODEL_NAME,
+            input: 'Reply with the single word: OK',
+            generation_config: { thinking_level: 'minimal' },
+            store: false,
+          }),
+        1,
+        12_000
+      );
+      const latencyMs = Date.now() - startedAt;
+      res.json({
+        ok: true,
+        model: MODEL_NAME,
+        latencyMs,
+        reply: (interaction.output_text || '').trim().slice(0, 32),
+      });
+    } catch (err) {
+      handleApiError(res, err);
+    }
+  });
+
+  // Structured JSON Nutrition Adjustment Advisor (safe floors + Nepali budget staples)
+  app.post('/api/gemini-trainer/nutrition', async (req: Request, res: Response) => {
+    if (!checkRateLimit(req, res)) return;
+    if (!process.env.GEMINI_API_KEY) {
+      res.status(503).json({
+        error: 'Gemini API key is not configured yet. Please check Settings > Secrets.',
+        code: 'KEY_MISSING',
+      });
+      return;
+    }
+
+    const body = (req.body || {}) as {
+      athleteProfile?: unknown;
+      targets?: unknown;
+      recentIntakeSummary?: unknown;
+      dietPreference?: unknown;
+      budgetTier?: unknown;
+    };
+
+    const profileJson = JSON.stringify(body.athleteProfile || {}).slice(0, 1200);
+    const targetsJson = JSON.stringify(body.targets || {}).slice(0, 600);
+    const intakeJson = JSON.stringify(body.recentIntakeSummary || {}).slice(0, 1600);
+    const dietPref = typeof body.dietPreference === 'string' ? body.dietPreference.slice(0, 40) : 'balanced';
+    const budgetTier = typeof body.budgetTier === 'string' ? body.budgetTier.slice(0, 30) : 'moderate';
+
+    try {
+      const interaction = await callWithRetry(() =>
+        ai.interactions.create({
+          model: MODEL_NAME,
+          input: [
+            'Analyze this athlete’s nutrition targets and recorded intake, then suggest safe, realistic meal adjustments.',
+            `Diet preference: ${dietPref} · Budget tier: ${budgetTier}`,
+            `Athlete Profile: ${profileJson}`,
+            `Estimated Targets: ${targetsJson}`,
+            `Recent Recorded Intake: ${intakeJson}`,
+            'Rules:',
+            '- NEVER recommend extreme calorie deficits (minimum 1500 kcal male / 1200 kcal female, max ~25% deficit) or unsafe water overconsumption.',
+            '- Include affordable everyday foods (including Nepali staples like dal, bhat, tarkari, chana, rajma, soya chunks/bhatmas, roti, eggs, fruit where appropriate for the diet preference).',
+            '- Do NOT fabricate logged intake; note when logs are missing or sparse.',
+          ].join('\n'),
+          system_instruction:
+            'You are a practical sports nutrition coach inside Body Garage. Return strictly valid JSON matching the requested schema. Prioritize sustainability, protein distribution, fiber, and safe hydration.',
+          generation_config: { thinking_level: 'low' },
+          response_format: {
+            type: 'text',
+            mime_type: 'application/json',
+            schema: {
+              type: 'object',
+              properties: {
+                summary: { type: 'string' },
+                calorieAdjustmentNote: { type: 'string' },
+                proteinGuidance: { type: 'string' },
+                hydrationGuidance: { type: 'string' },
+                suggestedMeals: {
+                  type: 'array',
+                  items: {
+                    type: 'object',
+                    properties: {
+                      slot: { type: 'string' },
+                      meal: { type: 'string' },
+                      why: { type: 'string' },
+                    },
+                    required: ['slot', 'meal', 'why'],
+                  },
+                },
+                safetyNote: { type: 'string' },
+              },
+              required: ['summary', 'calorieAdjustmentNote', 'proteinGuidance', 'hydrationGuidance', 'suggestedMeals', 'safetyNote'],
+            },
+          },
+          store: false,
+        })
+      );
+
+      const parsed = safeParseJson<{
+        summary: string;
+        calorieAdjustmentNote: string;
+        proteinGuidance: string;
+        hydrationGuidance: string;
+        suggestedMeals: { slot: string; meal: string; why: string }[];
+        safetyNote: string;
+      }>(interaction.output_text);
+
+      if (!parsed) {
+        res.status(502).json({ error: 'Gemini returned an unexpected nutrition format. Please try again.', code: 'INVALID_JSON' });
+        return;
+      }
+
+      res.json({
+        model: MODEL_NAME,
+        generatedAt: new Date().toISOString(),
+        advice: {
+          summary: String(parsed.summary || '').slice(0, 450),
+          calorieAdjustmentNote: String(parsed.calorieAdjustmentNote || '').slice(0, 350),
+          proteinGuidance: String(parsed.proteinGuidance || '').slice(0, 350),
+          hydrationGuidance: String(parsed.hydrationGuidance || '').slice(0, 300),
+          suggestedMeals: Array.isArray(parsed.suggestedMeals)
+            ? parsed.suggestedMeals.slice(0, 6).map((m) => ({
+                slot: String(m.slot || 'Meal').slice(0, 30),
+                meal: String(m.meal || '').slice(0, 180),
+                why: String(m.why || '').slice(0, 200),
+              }))
+            : [],
+          safetyNote: String(parsed.safetyNote || '').slice(0, 280),
+        },
+      });
+    } catch (err) {
+      handleApiError(res, err);
+    }
   });
 
   // Mentor coaching & supervision chat with Google Search video grounding
   app.post('/api/mentor/chat', async (req: Request, res: Response) => {
+    if (!checkRateLimit(req, res)) return;
     if (!process.env.GEMINI_API_KEY) {
       res.status(503).json({
         error: 'Gemini API key is not configured yet. Please check Settings > Secrets.',
@@ -453,6 +637,7 @@ async function startServer() {
 
   // Dedicated exercise / topic video tutorial finder using Google Search grounding
   app.post('/api/mentor/videos', async (req: Request, res: Response) => {
+    if (!checkRateLimit(req, res)) return;
     if (!process.env.GEMINI_API_KEY) {
       res.status(503).json({
         error: 'Gemini API key is not configured yet. Please check Settings > Secrets.',
@@ -498,6 +683,7 @@ async function startServer() {
 
   // Smart exact-match workout video search (YouTube Data API v3 -> Gemini grounded -> YouTube search fallback)
   app.post('/api/videos/search', async (req: Request, res: Response) => {
+    if (!checkRateLimit(req, res)) return;
     const body = req.body as {
       exerciseName?: unknown;
       muscleGroup?: unknown;
@@ -574,7 +760,9 @@ async function startServer() {
           maxResults: '10',
           key: ytKey,
         });
-        const ytRes = await fetch(`https://www.googleapis.com/youtube/v3/search?${searchParams.toString()}`);
+        const ytRes = await fetch(`https://www.googleapis.com/youtube/v3/search?${searchParams.toString()}`, {
+          signal: AbortSignal.timeout(8000),
+        });
         if (ytRes.ok) {
           const ytData = (await ytRes.json()) as {
             items?: {
@@ -598,7 +786,9 @@ async function startServer() {
               id: ids,
               key: ytKey,
             });
-            const detRes = await fetch(`https://www.googleapis.com/youtube/v3/videos?${detParams.toString()}`);
+            const detRes = await fetch(`https://www.googleapis.com/youtube/v3/videos?${detParams.toString()}`, {
+              signal: AbortSignal.timeout(8000),
+            });
             if (detRes.ok) {
               const detJson = (await detRes.json()) as {
                 items?: {
@@ -1098,6 +1288,11 @@ async function startServer() {
     } catch (err) {
       handleApiError(res, err);
     }
+  });
+
+  // Explicit JSON 404 for unknown API routes (never return SPA HTML)
+  app.all('/api/*', (_req: Request, res: Response) => {
+    res.status(404).json({ error: 'API endpoint not found.', code: 'NOT_FOUND' });
   });
 
   // Vite middleware in dev, static serving in production

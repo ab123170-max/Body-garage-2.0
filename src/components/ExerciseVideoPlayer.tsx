@@ -1,7 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
+  BookOpen,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   ExternalLink,
   Loader2,
   Maximize2,
@@ -26,8 +29,12 @@ import {
   isValidYouTubeId,
   searchExerciseVideos,
 } from '../engines/videoSearch';
+import { EXERCISES, getExerciseById } from '../data/exercises';
+import { buildBeginnerCoachingProfile } from '../engines/beginnerCoachingEngine';
+import { BeginnerCoachingGuide } from './BeginnerCoachingGuide';
 import { ModalSheet } from './ui/Primitives';
 import { MentorMarkdown } from './MentorMarkdown';
+import { useApp } from '../context/AppContext';
 
 // Official YouTube IFrame Player API types (subset we use)
 interface YTPlayer {
@@ -147,6 +154,7 @@ export interface ExerciseVideoModalProps {
   open: boolean;
   onClose: () => void;
   target: VideoSearchTarget | null;
+  exerciseId?: string;
   initialFilter?: VideoFilterId;
   autoPlayFirst?: boolean;
   title?: string;
@@ -156,14 +164,36 @@ export function ExerciseVideoModal({
   open,
   onClose,
   target,
+  exerciseId,
   initialFilter = 'all',
   autoPlayFirst = true,
   title,
 }: ExerciseVideoModalProps) {
+  const { db } = useApp();
   const [filter, setFilter] = useState<VideoFilterId>(initialFilter);
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState<VideoSearchResponse | null>(null);
   const [activeIndex, setActiveIndex] = useState(0);
+  const [showTechniqueGuide, setShowTechniqueGuide] = useState(false);
+
+  const matchedExercise = useMemo(() => {
+    const id = exerciseId || target?.exerciseId;
+    if (id) {
+      const byId = getExerciseById(id);
+      if (byId) return byId;
+    }
+    if (!target?.exerciseName) return undefined;
+    const norm = target.exerciseName.trim().toLowerCase();
+    return (
+      EXERCISES.find((ex) => ex.name.toLowerCase() === norm) ||
+      EXERCISES.find((ex) => ex.name.toLowerCase().includes(norm) || norm.includes(ex.name.toLowerCase()))
+    );
+  }, [exerciseId, target?.exerciseId, target?.exerciseName]);
+
+  const coachingPreview = useMemo(
+    () => (matchedExercise ? buildBeginnerCoachingProfile(matchedExercise) : null),
+    [matchedExercise]
+  );
 
   // Embedded player state
   const playerContainerRef = useRef<HTMLDivElement | null>(null);
@@ -194,21 +224,22 @@ export function ExerciseVideoModal({
       setCurrentTime(0);
       setDuration(0);
       setIsPlaying(false);
-      setPlaybackRate(1);
+      setPlaybackRate(db.sopProgress.beginnerMode ? 0.75 : 1);
+      setShowTechniqueGuide(db.sopProgress.beginnerMode);
     }
-  }, [open, target?.exerciseName, target?.variation, initialFilter]);
+  }, [open, target?.exerciseName, target?.variation, initialFilter, db.sopProgress.beginnerMode]);
 
   const runSearch = useCallback(
     async (selectedFilter: VideoFilterId, forceRefresh = false) => {
       if (!target) return;
       setLoading(true);
       setPlayerError(null);
-      const data = await searchExerciseVideos(target, selectedFilter, forceRefresh);
+      const data = await searchExerciseVideos(target, selectedFilter, forceRefresh, db.videoOverrides);
       setResult(data);
       setActiveIndex(0);
       setLoading(false);
     },
-    [target]
+    [target, db.videoOverrides]
   );
 
   // Auto-search whenever modal opens or filter changes
@@ -439,6 +470,22 @@ export function ExerciseVideoModal({
     >
       {target && (
         <div className="space-y-4 text-sm">
+          {/* Short pre-exercise explanation shown BEFORE watching/starting */}
+          {coachingPreview && (
+            <div className="rounded-xl bg-emerald-500/8 border border-emerald-500/30 px-3.5 py-2.5 space-y-1 text-xs">
+              <p className="text-[10px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-300">
+                Before You Start · {target.exerciseName}
+              </p>
+              <p className="text-[#111318] dark:text-[#E5E9F0] leading-relaxed">
+                {coachingPreview.introduction}
+              </p>
+              <p className="text-[11px] text-[#5A6270] dark:text-[#C5CBD6]">
+                <strong className="text-sky-700 dark:text-sky-300">Breathing:</strong> {coachingPreview.breathingSimple} · Tap{' '}
+                <strong>Slow 0.5×</strong> or <strong>Replay</strong> below the video to study slowly.
+              </p>
+            </div>
+          )}
+
           {/* Auto-matched query bar */}
           <div className="rounded-xl bg-[#F5F6F8] dark:bg-[#171B22] border border-[#E2E5EA] dark:border-[#262C36] px-3.5 py-2.5 flex items-center justify-between gap-3">
             <div className="min-w-0">
@@ -564,11 +611,11 @@ export function ExerciseVideoModal({
                       <button
                         onClick={handleReplay}
                         disabled={!playerReady}
-                        aria-label="Replay video"
+                        aria-label="Replay video from start"
                         className="min-h-[36px] px-2.5 rounded-lg bg-white/10 hover:bg-white/20 disabled:opacity-40 text-xs font-semibold flex items-center gap-1"
                       >
                         <RotateCcw className="w-3.5 h-3.5" />
-                        <span className="hidden sm:inline">Replay</span>
+                        <span>Replay</span>
                       </button>
                       {videos.length > 1 && (
                         <button
@@ -587,13 +634,14 @@ export function ExerciseVideoModal({
                           <button
                             key={rate}
                             onClick={() => handleSetSpeed(rate)}
+                            title={rate <= 0.75 ? `Slow motion (${rate}×)` : `Playback speed ${rate}×`}
                             className={`min-h-[28px] px-2 rounded-md font-mono-num text-[11px] font-semibold transition-colors ${
                               playbackRate === rate
                                 ? 'bg-orange-600 text-white'
                                 : 'text-slate-300 hover:text-white'
                             }`}
                           >
-                            {rate}x
+                            {rate === 0.5 ? 'Slow 0.5×' : `${rate}×`}
                           </button>
                         ))}
                       </div>
@@ -664,6 +712,40 @@ export function ExerciseVideoModal({
           {result?.summary && (
             <div className="rounded-xl bg-[#F5F6F8] dark:bg-[#171B22] border border-[#E2E5EA] dark:border-[#262C36] p-3.5">
               <MentorMarkdown text={result.summary} />
+            </div>
+          )}
+
+          {/* Collapsible 10-Point Technique Guide & Practice Mode */}
+          {matchedExercise && coachingPreview && (
+            <div className="rounded-2xl bg-[#F5F6F8] dark:bg-[#171B22] border border-[#E2E5EA] dark:border-[#262C36] overflow-hidden">
+              <button
+                onClick={() => setShowTechniqueGuide((v) => !v)}
+                className="w-full min-h-[44px] px-4 py-3 flex items-center justify-between gap-2 text-left text-xs font-bold text-[#111318] dark:text-white"
+              >
+                <span className="flex items-center gap-2 min-w-0">
+                  <BookOpen className="w-4 h-4 text-orange-500 shrink-0" />
+                  <span className="truncate">
+                    Technique Guide &amp; Practice Mode (10-Point Beginner Coaching)
+                  </span>
+                </span>
+                {showTechniqueGuide ? <ChevronUp className="w-4 h-4 shrink-0" /> : <ChevronDown className="w-4 h-4 shrink-0" />}
+              </button>
+              {!showTechniqueGuide && (
+                <div className="px-4 pb-3 text-[11px] text-[#5A6270] dark:text-[#C5CBD6] leading-relaxed">
+                  <strong>Quick cue:</strong> {coachingPreview.breathingSimple}
+                </div>
+              )}
+              {showTechniqueGuide && (
+                <div className="px-3.5 pb-4 pt-1 border-t border-[#E2E5EA] dark:border-[#262C36]">
+                  <BeginnerCoachingGuide
+                    exercise={matchedExercise}
+                    beginnerMode={db.sopProgress.beginnerMode}
+                    voiceEnabled={db.settings.voiceEnabled}
+                    onReadyToStart={() => setShowTechniqueGuide(false)}
+                    compact
+                  />
+                </div>
+              )}
             </div>
           )}
 

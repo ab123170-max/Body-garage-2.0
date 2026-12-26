@@ -96,4 +96,16 @@ export const MEAL_PLAN_TEMPLATES: MealPlanTemplate[] = [
       { slot: 'Snacks', items: [{ foodId: 'peanut_butter', servings: 1.5 }, { foodId: 'whole_milk', servings: 1 }] },
     ],
   },
+  {
+    id: 'tpl_nepali_budget',
+    name: 'Nepali Budget Balanced Day',
+    preference: 'budget',
+    description: 'High-protein dal, bhat, tarkari, roti, chana, rajma, and soya chunks (bhatmas) built for everyday affordability.',
+    meals: [
+      { slot: 'Breakfast', items: [{ foodId: 'chana_chickpeas_nepal', servings: 1 }, { foodId: 'egg_whole', servings: 2 }, { foodId: 'banana', servings: 1 }] },
+      { slot: 'Lunch', items: [{ foodId: 'bhat_steamed_rice', servings: 1 }, { foodId: 'lentils', servings: 1 }, { foodId: 'tarkari_mixed_veg', servings: 1 }, { foodId: 'soya_chunks_bhatmas', servings: 1 }] },
+      { slot: 'Dinner', items: [{ foodId: 'roti_chapati', servings: 1 }, { foodId: 'rajma_kidney_beans', servings: 1 }, { foodId: 'gundruk_saag', servings: 1 }] },
+      { slot: 'Snacks', items: [{ foodId: 'whole_milk', servings: 1 }, { foodId: 'peanut_butter', servings: 1 }] },
+    ],
+  },
 ];

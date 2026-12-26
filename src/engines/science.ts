@@ -18,6 +18,30 @@ export function inputToKg(value: number, units: UnitSystem): number {
   return units === 'imperial' ? value / KG_TO_LB : value;
 }
 
+export function kgToLb(kg: number, decimals = 1): number {
+  return Number((kg * KG_TO_LB).toFixed(decimals));
+}
+
+export function lbToKg(lb: number, decimals = 2): number {
+  return Number((lb / KG_TO_LB).toFixed(decimals));
+}
+
+export function cmToFeetInches(cm: number): { feet: number; inches: number } {
+  const totalInches = Math.max(0, cm * CM_TO_IN);
+  let feet = Math.floor(totalInches / 12);
+  let inches = Math.round(totalInches - feet * 12);
+  if (inches === 12) {
+    feet += 1;
+    inches = 0;
+  }
+  return { feet, inches };
+}
+
+export function feetInchesToCm(feet: number, inches: number): number {
+  const totalInches = feet * 12 + inches;
+  return Number((totalInches / CM_TO_IN).toFixed(1));
+}
+
 export function formatLength(cm: number, units: UnitSystem, decimals = 1): string {
   const val = units === 'imperial' ? cm * CM_TO_IN : cm;
   const suffix = units === 'imperial' ? 'in' : 'cm';
@@ -83,7 +107,10 @@ export function getCalorieDeltaForGoal(goal: GoalType, hypertrophyMode: boolean)
       return -150;
     case 'endurance':
     case 'athletic':
+    case 'army_prep':
+    case 'police_prep':
       return 150;
+    case 'general_fitness':
     case 'calisthenics':
     case 'mobility':
     case 'maintenance':
@@ -107,8 +134,11 @@ export interface NutritionTargets {
 export function calculateNutritionTargets(profile: UserProfile): NutritionTargets {
   const bmr = calculateBMR(profile.currentWeightKg, profile.heightCm, profile.age, profile.gender);
   const tdee = Math.round(bmr * ACTIVITY_MULTIPLIERS[profile.activityLevel]);
-  const delta = getCalorieDeltaForGoal(profile.primaryGoal, profile.hypertrophyMode);
-  const calories = Math.max(1200, Math.round((tdee + delta) / 10) * 10);
+  const rawDelta = getCalorieDeltaForGoal(profile.primaryGoal, profile.hypertrophyMode);
+  // Cap energy deficit at 25% of TDEE to avoid unsafe extreme restriction
+  const safeDelta = rawDelta < 0 ? Math.max(rawDelta, -Math.round(tdee * 0.25)) : rawDelta;
+  const safeFloor = profile.gender === 'male' ? 1500 : profile.gender === 'female' ? 1200 : 1350;
+  const calories = Math.max(safeFloor, Math.round((tdee + safeDelta) / 10) * 10);
 
   // Protein multiplier (g/kg) tuned for bodybuilding & preservation
   let proteinPerKg = 1.8;
@@ -124,7 +154,8 @@ export function calculateNutritionTargets(profile: UserProfile): NutritionTarget
   const remainingCals = Math.max(200, calories - proteinG * 4 - fatG * 9);
   const carbsG = Math.round(remainingCals / 4);
   const fiberG = Math.round(Math.max(25, (calories / 1000) * 14));
-  const waterLiters = Number(Math.max(2.2, profile.currentWeightKg * 0.038).toFixed(1));
+  // Safe daily hydration range (never pushes extreme water consumption)
+  const waterLiters = Number(Math.min(4.0, Math.max(2.0, profile.currentWeightKg * 0.038)).toFixed(1));
 
   return {
     calories,

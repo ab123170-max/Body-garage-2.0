@@ -43,10 +43,17 @@ interface MuscleSelection {
   side: BodySide;
 }
 
+interface MuscleRecoveryBadge {
+  label: string;
+  score: number; // 0-100 readiness
+}
+
 interface IsolatedMuscleVisualizerProps {
   exercise: Exercise;
   /** Compact layout for modals (e.g., ExerciseKnowledgeModal). */
   compact?: boolean;
+  /** Optional live muscle recovery map keyed by MuscleGroup/region name. */
+  recoveryByMuscle?: Record<string, MuscleRecoveryBadge>;
   /** Optional callback if parent wants to jump to recovery/anatomy inspector. */
   onInspectMuscleName?: (name: string) => void;
 }
@@ -64,6 +71,7 @@ interface IsolatedMuscleVisualizerProps {
 export function IsolatedMuscleVisualizer({
   exercise,
   compact = false,
+  recoveryByMuscle,
 }: IsolatedMuscleVisualizerProps) {
   const profile = useMemo(() => getIsolatedExerciseMuscles(exercise), [exercise]);
 
@@ -628,11 +636,31 @@ export function IsolatedMuscleVisualizer({
                 {selectedSpec.name}
               </h4>
             </div>
-            <span
-              className={`text-[10px] font-bold uppercase px-2 py-0.5 rounded border ${ROLE_COLORS[selectedRole].badgeClass}`}
-            >
-              {ROLE_COLORS[selectedRole].label}
-            </span>
+            <div className="flex items-center gap-1.5">
+              {(() => {
+                const rec =
+                  recoveryByMuscle?.[selectedSpec.name] ||
+                  recoveryByMuscle?.[selectedSpec.region] ||
+                  recoveryByMuscle?.[exercise.primaryMuscle];
+                if (!rec) return null;
+                const tone =
+                  rec.score >= 80
+                    ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/35'
+                    : rec.score >= 55
+                    ? 'bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/35'
+                    : 'bg-red-500/15 text-red-700 dark:text-red-300 border-red-500/35';
+                return (
+                  <span className={`text-[10px] font-bold px-2 py-0.5 rounded border font-mono-num ${tone}`}>
+                    {rec.label} · {rec.score}%
+                  </span>
+                );
+              })()}
+              <span
+                className={`text-[10px] font-bold uppercase px-2 py-0.5 rounded border ${ROLE_COLORS[selectedRole].badgeClass}`}
+              >
+                {ROLE_COLORS[selectedRole].label}
+              </span>
+            </div>
           </div>
           <p className="text-[#5A6270] dark:text-[#C5CBD6] leading-relaxed">
             {profile.roleNotes[selected.id] || selectedSpec.functionText}

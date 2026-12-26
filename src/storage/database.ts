@@ -1,8 +1,10 @@
 import {
   AdaptiveAssessment,
+  AdaptiveLimitation,
   ApplicationSettings,
   CareerSelectionProfile,
   DatabaseState,
+  GoalType,
   UserProfile,
 } from '../types/fitness';
 import { todayISO } from '../engines/science';
@@ -146,12 +148,112 @@ export const DEFAULT_PROFILE: UserProfile = {
   trainingDaysPerWeek: 5,
   activityLevel: 'moderate',
   primaryGoal: 'hypertrophy',
+  secondaryGoals: [],
+  trainingLocation: 'gym',
+  injuries: [],
+  injuryNotes: '',
   hypertrophyMode: true,
   dietPreference: 'high_protein',
   weeklyBudgetTier: 'moderate',
   onboardingCompleted: false,
   updatedAt: new Date().toISOString(),
 };
+
+function sanitizeNumber(value: unknown, min: number, max: number, fallback: number): number {
+  if (typeof value !== 'number' || !Number.isFinite(value) || value < min || value > max) {
+    return fallback;
+  }
+  return value;
+}
+
+const VALID_GOALS: ReadonlySet<GoalType> = new Set<GoalType>([
+  'hypertrophy',
+  'fat_loss',
+  'muscle_building',
+  'aesthetic',
+  'strength',
+  'calisthenics',
+  'army_prep',
+  'police_prep',
+  'endurance',
+  'general_fitness',
+  'athletic',
+  'maintenance',
+  'mobility',
+]);
+
+const VALID_LIMITATIONS: ReadonlySet<AdaptiveLimitation> = new Set<AdaptiveLimitation>([
+  'shoulder',
+  'lower_back',
+  'knee',
+  'wrist',
+  'elbow',
+  'ankle',
+]);
+
+function sanitizeProfile(raw: Partial<UserProfile> | undefined, fallback: UserProfile): UserProfile {
+  if (!raw || typeof raw !== 'object') {
+    return { ...fallback };
+  }
+  const name =
+    typeof raw.name === 'string' && raw.name.trim().length > 0 ? raw.name.trim() : fallback.name;
+  const gender = raw.gender === 'male' || raw.gender === 'female' || raw.gender === 'other'
+    ? raw.gender
+    : fallback.gender;
+  const experience =
+    raw.experience === 'beginner' || raw.experience === 'intermediate' || raw.experience === 'advanced'
+      ? raw.experience
+      : fallback.experience;
+  const activityLevel =
+    raw.activityLevel === 'sedentary' ||
+    raw.activityLevel === 'light' ||
+    raw.activityLevel === 'moderate' ||
+    raw.activityLevel === 'active' ||
+    raw.activityLevel === 'athlete'
+      ? raw.activityLevel
+      : fallback.activityLevel;
+  const primaryGoal: GoalType =
+    typeof raw.primaryGoal === 'string' && VALID_GOALS.has(raw.primaryGoal as GoalType)
+      ? (raw.primaryGoal as GoalType)
+      : fallback.primaryGoal;
+  const secondaryGoals: GoalType[] = Array.isArray(raw.secondaryGoals)
+    ? raw.secondaryGoals.filter((g): g is GoalType => typeof g === 'string' && VALID_GOALS.has(g as GoalType))
+    : [];
+  const injuries: AdaptiveLimitation[] = Array.isArray(raw.injuries)
+    ? raw.injuries.filter(
+        (l): l is AdaptiveLimitation => typeof l === 'string' && VALID_LIMITATIONS.has(l as AdaptiveLimitation)
+      )
+    : [];
+  const equipment = Array.isArray(raw.equipment) && raw.equipment.length > 0
+    ? raw.equipment
+    : [...fallback.equipment];
+
+  return {
+    ...fallback,
+    ...raw,
+    name,
+    age: sanitizeNumber(raw.age, 13, 100, fallback.age),
+    gender,
+    heightCm: sanitizeNumber(raw.heightCm, 100, 250, fallback.heightCm),
+    currentWeightKg: sanitizeNumber(raw.currentWeightKg, 30, 300, fallback.currentWeightKg),
+    targetWeightKg: sanitizeNumber(raw.targetWeightKg, 30, 300, fallback.targetWeightKg),
+    experience,
+    trainingYears: sanitizeNumber(raw.trainingYears, 0, 60, fallback.trainingYears),
+    trainingDaysPerWeek: Math.round(sanitizeNumber(raw.trainingDaysPerWeek, 2, 7, fallback.trainingDaysPerWeek)),
+    activityLevel,
+    primaryGoal,
+    equipment,
+    secondaryGoals,
+    trainingLocation: raw.trainingLocation === 'home' || raw.trainingLocation === 'gym'
+      ? raw.trainingLocation
+      : 'gym',
+    injuries,
+    injuryNotes: typeof raw.injuryNotes === 'string' ? raw.injuryNotes : '',
+    hypertrophyMode: typeof raw.hypertrophyMode === 'boolean' ? raw.hypertrophyMode : fallback.hypertrophyMode,
+    onboardingCompleted: Boolean(raw.onboardingCompleted),
+    updatedAt: typeof raw.updatedAt === 'string' ? raw.updatedAt : fallback.updatedAt,
+  };
+}
 
 export const DEFAULT_SETTINGS: ApplicationSettings = {
   theme: 'dark',
@@ -241,7 +343,7 @@ function migrateDatabase(raw: Partial<DatabaseState>): DatabaseState {
 
   return {
     schemaVersion: CURRENT_SCHEMA_VERSION,
-    profile: { ...base.profile, ...(raw.profile || {}) },
+    profile: sanitizeProfile(raw.profile, base.profile),
     settings: { ...base.settings, ...(raw.settings || {}) },
     workoutSessions: Array.isArray(raw.workoutSessions) ? raw.workoutSessions : [],
     customFoods: Array.isArray(raw.customFoods) ? raw.customFoods : [],
@@ -395,6 +497,53 @@ export function saveDatabase(db: DatabaseState): boolean {
     // Handle storage quota (e.g. if many large photos were uploaded)
     return false;
   }
+}
+
+export function saveDatabaseWithQuotaFallback(db: DatabaseState): {
+  ok: boolean;
+  photosOffloaded: boolean;
+} {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(db));
+    return { ok: true, photosOffloaded: false };
+  } catch {
+    // Retry without embedded base64 photo payloads; IndexedDB retains full photos.
+    try {
+      const leanDb: DatabaseState = {
+        ...db,
+        progressPhotos: db.progressPhotos.map((p) => ({
+          ...p,
+          dataUrl: '',
+        })),
+      };
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(leanDb));
+      return { ok: true, photosOffloaded: db.progressPhotos.length > 0 };
+    } catch {
+      return { ok: false, photosOffloaded: false };
+    }
+  }
+}
+
+export function verifyProfileSaved(expectedUpdatedAt: string): boolean {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return false;
+    const parsed = JSON.parse(raw) as Partial<DatabaseState>;
+    return Boolean(parsed?.profile && parsed.profile.updatedAt === expectedUpdatedAt);
+  } catch {
+    return false;
+  }
+}
+
+export function hasExistingUserRecords(db: DatabaseState): boolean {
+  return (
+    db.profile.onboardingCompleted ||
+    db.workoutSessions.length > 0 ||
+    db.foodLogs.length > 0 ||
+    db.weightRecords.length > 0 ||
+    db.runningSessions.length > 0 ||
+    db.coreTrainerLogs.length > 0
+  );
 }
 
 export function exportDatabaseJSON(db: DatabaseState): string {

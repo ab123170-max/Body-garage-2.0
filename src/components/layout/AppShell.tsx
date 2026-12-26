@@ -1,6 +1,9 @@
 import React from 'react';
 import {
   Activity,
+  Cloud,
+  CloudOff,
+  Download,
   Dumbbell,
   Flame,
   Home,
@@ -15,11 +18,12 @@ import {
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { NavTab } from '../../types/fitness';
+import { getSyncStatusLabel } from '../../engines/syncEngine';
 
 const NAV_ITEMS: { id: NavTab; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
   { id: 'home', label: 'Home', icon: Home },
-  { id: 'workout', label: 'Workout', icon: Dumbbell },
-  { id: 'trainer', label: 'Trainer', icon: PlayCircle },
+  { id: 'trainer', label: 'Train', icon: PlayCircle },
+  { id: 'workout', label: 'Plan', icon: Dumbbell },
   { id: 'nutrition', label: 'Nutrition', icon: Utensils },
   { id: 'progress', label: 'Progress', icon: TrendingUp },
 ];
@@ -37,7 +41,19 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     toasts,
     dismissToast,
     storageError,
+    syncMeta,
+    updateInfo,
   } = useApp();
+
+  const syncStatusLabel = getSyncStatusLabel(syncMeta.status);
+  const syncDotClass =
+    syncMeta.status === 'online_synced'
+      ? 'text-emerald-500'
+      : syncMeta.status === 'failed'
+      ? 'text-red-500'
+      : syncMeta.status === 'offline' || syncMeta.status === 'pending'
+      ? 'text-amber-500'
+      : 'text-[#5A6270] dark:text-[#949BA6]';
 
   const toggleTheme = () => {
     updateSettings({ theme: db.settings.theme === 'dark' ? 'light' : 'dark' });
@@ -119,13 +135,32 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             </button>
             <button
               onClick={() => setShowSettings(true)}
-              aria-label="Settings"
+              aria-label="Profile and Settings"
               className="flex-1 min-h-[40px] flex items-center justify-center gap-2 rounded-xl text-xs font-semibold text-[#5A6270] dark:text-[#949BA6] hover:bg-slate-100 dark:hover:bg-[#171B22] transition-colors"
             >
               <Settings className="w-4 h-4" />
-              Settings
+              Profile
             </button>
           </div>
+          <button
+            onClick={() => setShowSettings(true)}
+            className="w-full min-h-[36px] px-3 rounded-xl border border-[#E2E5EA] dark:border-[#262C36] text-[11px] font-semibold flex items-center justify-between gap-2 text-[#5A6270] dark:text-[#949BA6] hover:bg-slate-100 dark:hover:bg-[#171B22] transition-colors"
+            title="View sync status, version, and APK updates"
+          >
+            <span className="flex items-center gap-1.5 min-w-0 truncate">
+              {syncMeta.isOnline ? (
+                <Cloud className={`w-3.5 h-3.5 shrink-0 ${syncDotClass}`} />
+              ) : (
+                <CloudOff className={`w-3.5 h-3.5 shrink-0 ${syncDotClass}`} />
+              )}
+              <span className="truncate">{syncStatusLabel}</span>
+            </span>
+            {syncMeta.cloudConfigured && syncMeta.pendingCount > 0 && (
+              <span className="font-mono-num text-[10px] text-amber-600 dark:text-amber-400 shrink-0">
+                {syncMeta.pendingCount}
+              </span>
+            )}
+          </button>
           {!db.profile.onboardingCompleted && (
             <button
               onClick={() => setShowOnboarding(true)}
@@ -145,25 +180,33 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         >
           MuscleMania
         </button>
-        <div className="flex items-center gap-1 shrink-0">
+        <div className="flex items-center gap-0.5 shrink-0">
+          <button
+            onClick={() => setShowSettings(true)}
+            aria-label={`Sync status: ${syncStatusLabel}`}
+            title={syncStatusLabel}
+            className={`min-h-[44px] min-w-[40px] flex items-center justify-center rounded-xl hover:bg-slate-100 dark:hover:bg-[#171B22] ${syncDotClass}`}
+          >
+            {syncMeta.isOnline ? <Cloud className="w-4 h-4" /> : <CloudOff className="w-4 h-4" />}
+          </button>
           <button
             onClick={() => openMentor({ mode: 'coach' })}
             aria-label="Ask Coach Gemini"
-            className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl text-orange-600 dark:text-orange-400 hover:bg-orange-500/10"
+            className="min-h-[44px] min-w-[40px] flex items-center justify-center rounded-xl text-orange-600 dark:text-orange-400 hover:bg-orange-500/10"
           >
             <MessageSquareText className="w-5 h-5" />
           </button>
           <button
             onClick={toggleTheme}
             aria-label="Toggle theme"
-            className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl text-[#5A6270] dark:text-[#949BA6] hover:bg-slate-100 dark:hover:bg-[#171B22]"
+            className="min-h-[44px] min-w-[40px] flex items-center justify-center rounded-xl text-[#5A6270] dark:text-[#949BA6] hover:bg-slate-100 dark:hover:bg-[#171B22]"
           >
             {db.settings.theme === 'dark' ? <Sun className="w-5 h-5" /> : <Moon className="w-5 h-5" />}
           </button>
           <button
             onClick={() => setShowSettings(true)}
             aria-label="Open settings"
-            className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl text-[#5A6270] dark:text-[#949BA6] hover:bg-slate-100 dark:hover:bg-[#171B22]"
+            className="min-h-[44px] min-w-[40px] flex items-center justify-center rounded-xl text-[#5A6270] dark:text-[#949BA6] hover:bg-slate-100 dark:hover:bg-[#171B22]"
           >
             <Settings className="w-5 h-5" />
           </button>
@@ -176,6 +219,20 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <div className="mx-4 mt-4 lg:mx-8 p-3 rounded-xl bg-amber-500/15 border border-amber-500/30 text-amber-800 dark:text-amber-200 text-xs flex items-center gap-2">
             <Activity className="w-4 h-4 shrink-0" />
             <span>Local storage is near capacity. Consider exporting a backup and removing large progress photos.</span>
+          </div>
+        )}
+        {updateInfo?.updateAvailable && (
+          <div className="mx-4 mt-4 lg:mx-8 p-3 rounded-xl bg-orange-500/12 border border-orange-500/35 text-xs flex flex-wrap items-center justify-between gap-2">
+            <span className="flex items-center gap-2 font-semibold text-orange-700 dark:text-orange-300">
+              <Download className="w-4 h-4 shrink-0" />
+              Body Garage v{updateInfo.latestVersion} is available. Review release notes and update options in Settings.
+            </span>
+            <button
+              onClick={() => setShowSettings(true)}
+              className="px-3 py-1.5 rounded-lg bg-orange-600 text-white text-[11px] font-semibold hover:bg-orange-500"
+            >
+              Open Update Details
+            </button>
           </div>
         )}
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-5 lg:pt-8">{children}</div>

@@ -473,10 +473,16 @@ export function CareerAcademyView() {
               Age
               <input
                 type="number"
-                min={14}
-                max={80}
-                value={db.profile.age}
-                onChange={(e) => updateProfile({ age: Math.max(14, Number(e.target.value) || 20) })}
+                min={13}
+                max={100}
+                defaultValue={db.profile.age}
+                key={`ca-age-${db.profile.age}`}
+                onBlur={(e) => {
+                  const v = Number(e.target.value);
+                  if (e.target.value.trim() !== '' && Number.isInteger(v) && v >= 13 && v <= 100) {
+                    updateProfile({ age: v });
+                  }
+                }}
                 className="w-full min-h-[40px] px-3 rounded-xl bg-[#F5F6F8] dark:bg-[#1A1E26] border border-[#E2E5EA] dark:border-[#262C36] font-mono-num font-bold text-[#111318] dark:text-white"
               />
             </label>
@@ -484,10 +490,16 @@ export function CareerAcademyView() {
               Height (cm)
               <input
                 type="number"
-                min={120}
-                max={240}
-                value={db.profile.heightCm}
-                onChange={(e) => updateProfile({ heightCm: Math.max(120, Number(e.target.value) || 170) })}
+                min={100}
+                max={250}
+                defaultValue={db.profile.heightCm}
+                key={`ca-ht-${db.profile.heightCm}`}
+                onBlur={(e) => {
+                  const v = Number(e.target.value);
+                  if (e.target.value.trim() !== '' && Number.isFinite(v) && v >= 100 && v <= 250) {
+                    updateProfile({ heightCm: v });
+                  }
+                }}
                 className="w-full min-h-[40px] px-3 rounded-xl bg-[#F5F6F8] dark:bg-[#1A1E26] border border-[#E2E5EA] dark:border-[#262C36] font-mono-num font-bold text-[#111318] dark:text-white"
               />
             </label>
@@ -495,10 +507,17 @@ export function CareerAcademyView() {
               Weight (kg)
               <input
                 type="number"
-                min={35}
-                max={250}
-                value={db.profile.currentWeightKg}
-                onChange={(e) => updateProfile({ currentWeightKg: Math.max(35, Number(e.target.value) || 70) })}
+                step="0.5"
+                min={30}
+                max={300}
+                defaultValue={db.profile.currentWeightKg}
+                key={`ca-wt-${db.profile.currentWeightKg}`}
+                onBlur={(e) => {
+                  const v = Number(e.target.value);
+                  if (e.target.value.trim() !== '' && Number.isFinite(v) && v >= 30 && v <= 300) {
+                    updateProfile({ currentWeightKg: v });
+                  }
+                }}
                 className="w-full min-h-[40px] px-3 rounded-xl bg-[#F5F6F8] dark:bg-[#1A1E26] border border-[#E2E5EA] dark:border-[#262C36] font-mono-num font-bold text-[#111318] dark:text-white"
               />
             </label>

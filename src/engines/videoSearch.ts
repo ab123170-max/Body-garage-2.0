@@ -30,6 +30,7 @@ export const VIDEO_FILTER_OPTIONS: VideoFilterOption[] = [
 ];
 
 export interface VideoSearchTarget {
+  exerciseId?: string;
   exerciseName: string;
   muscleGroup?: string;
   equipment?: string;
@@ -46,14 +47,14 @@ export interface VideoSearchResult {
   thumbnailUrl?: string;
   durationSec?: number;
   durationLabel?: string;
-  source: 'youtube_api' | 'gemini_grounded';
+  source: 'admin_verified' | 'youtube_api' | 'gemini_grounded';
   isTrustedChannel: boolean;
   accuracyScore: number;
 }
 
 export interface VideoSearchResponse {
   query: string;
-  sourceUsed: 'youtube_api' | 'gemini_grounded' | 'fallback_only';
+  sourceUsed: 'admin_verified' | 'youtube_api' | 'gemini_grounded' | 'fallback_only';
   fallbackSearchUrl: string;
   videos: VideoSearchResult[];
   summary?: string;
@@ -81,6 +82,59 @@ export function isSafeHttpUrl(rawUrl?: string): boolean {
   } catch {
     return false;
   }
+}
+
+export function extractYouTubeIdFromInput(input?: string): string | undefined {
+  if (!input) return undefined;
+  const trimmed = input.trim();
+  if (isValidYouTubeId(trimmed)) return trimmed;
+  try {
+    const u = new URL(trimmed);
+    const host = u.hostname.replace(/^www\./, '').toLowerCase();
+    if (host === 'youtu.be') {
+      const id = u.pathname.slice(1).split('/')[0];
+      return isValidYouTubeId(id) ? id : undefined;
+    }
+    if (host === 'youtube.com' || host === 'm.youtube.com' || host === 'youtube-nocookie.com') {
+      const v = u.searchParams.get('v');
+      if (isValidYouTubeId(v || undefined)) return v!;
+      const parts = u.pathname.split('/').filter(Boolean);
+      if ((parts[0] === 'embed' || parts[0] === 'shorts' || parts[0] === 'live') && isValidYouTubeId(parts[1])) {
+        return parts[1];
+      }
+    }
+  } catch {
+    return undefined;
+  }
+  return undefined;
+}
+
+export function findVideoOverride(
+  overrides: Record<string, { youtubeId: string; title: string; channelTitle?: string; variation?: string }> | undefined,
+  exerciseId?: string,
+  exerciseName?: string
+): VideoSearchResult | null {
+  if (!overrides) return null;
+  const candidates = [
+    exerciseId,
+    exerciseName?.trim().toLowerCase(),
+    exerciseName?.trim(),
+  ].filter((k): k is string => Boolean(k));
+  for (const key of candidates) {
+    const hit = overrides[key];
+    if (hit && isValidYouTubeId(hit.youtubeId)) {
+      return {
+        youtubeId: hit.youtubeId,
+        title: hit.title || `${exerciseName || 'Exercise'} Verified Form Guide`,
+        channelTitle: hit.channelTitle || 'Admin Verified Mapping',
+        url: `https://www.youtube.com/watch?v=${hit.youtubeId}`,
+        source: 'admin_verified',
+        isTrustedChannel: true,
+        accuracyScore: 999,
+      };
+    }
+  }
+  return null;
 }
 
 export function formatVideoTime(totalSec: number): string {
@@ -162,9 +216,10 @@ function writeCache(map: Record<string, CacheEntry>): void {
 }
 
 export async function searchExerciseVideos(
-  target: VideoSearchTarget,
+  target: VideoSearchTarget & { exerciseId?: string },
   filter: VideoFilterId = 'all',
-  forceRefresh = false
+  forceRefresh = false,
+  overrides?: Record<string, { youtubeId: string; title: string; channelTitle?: string; variation?: string }>
 ): Promise<VideoSearchResponse> {
   const query = buildAutoVideoQuery(target, filter);
   const fallbackSearchUrl = buildFallbackYouTubeUrl(
@@ -172,6 +227,19 @@ export async function searchExerciseVideos(
       .filter(Boolean)
       .join(' ')
   );
+
+  // Always check verified admin mapping first (unless user explicitly requested a different variation filter)
+  const adminMatch = filter === 'all' ? findVideoOverride(overrides, target.exerciseId, target.exerciseName) : null;
+  if (adminMatch && !forceRefresh) {
+    return {
+      query,
+      sourceUsed: 'admin_verified',
+      fallbackSearchUrl,
+      videos: [adminMatch],
+      summary: 'Showing the verified video mapping configured for this exercise.',
+      cached: true,
+    };
+  }
 
   const key = makeCacheKey(target, filter);
   if (!forceRefresh) {

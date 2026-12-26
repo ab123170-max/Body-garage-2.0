@@ -84,6 +84,16 @@ import { GuidedSopHub } from './bodygarage/GuidedSopHub';
 import { DailyRoutineAlarmHub } from './bodygarage/DailyRoutineAlarmHub';
 import { getBaseDefaultTempo, formatTempoNotation } from '../engines/tempoEngine';
 import { SopDeepLinkTab } from '../engines/sopEngine';
+import {
+  WORKOUT_DAY_PRESETS,
+  WorkoutDayPresetId,
+  buildSmartWorkoutSequence,
+  getStageMeta,
+  sequenceExistingWorkout,
+} from '../engines/workoutSequenceEngine';
+import {
+  buildMonitoringPeriodReport,
+} from '../engines/workoutMonitoringEngine';
 
 type BodyGarageTab = 'sop' | 'routine' | 'today' | 'tempo' | 'anatomy' | 'calories' | 'gemini' | 'schedule' | 'assessment' | 'reports' | 'coach';
 
@@ -144,6 +154,7 @@ export function BodyGarageView({ initialTab }: { initialTab?: BodyGarageTab }) {
     clearAdaptiveCoachMessages,
     clearActiveWorkoutDraft,
     markBackupCompleted,
+    updateAdaptiveScheduleDay,
     setActiveTab,
     toast,
   } = useApp();
@@ -155,6 +166,8 @@ export function BodyGarageView({ initialTab }: { initialTab?: BodyGarageTab }) {
   const [activeFeedbackEx, setActiveFeedbackEx] = useState<AdaptiveExercisePrescription | null>(null);
   const [expandedWhyId, setExpandedWhyId] = useState<string | null>(null);
   const [liveWorkout, setLiveWorkout] = useState<AdaptiveDailyWorkout | null>(null);
+  const [liveCustomDayId, setLiveCustomDayId] = useState<string | undefined>(undefined);
+  const [selectedDayId, setSelectedDayId] = useState<WorkoutDayPresetId>('today');
   const [resumingDraft, setResumingDraft] = useState(false);
   const [swapTargetEx, setSwapTargetEx] = useState<Exercise | null>(null);
   const [knowledgeEx, setKnowledgeEx] = useState<{
@@ -215,7 +228,7 @@ export function BodyGarageView({ initialTab }: { initialTab?: BodyGarageTab }) {
 
   const program = ADAPTIVE_PROGRAMS[db.adaptiveAssessment.programId] || ADAPTIVE_PROGRAMS.muscle_building;
   const today = todayISO();
-  const todayWorkout: AdaptiveDailyWorkout | undefined =
+  const scheduledTodayWorkout: AdaptiveDailyWorkout | undefined =
     db.adaptiveSchedule.find((d) => d.date === today) || db.adaptiveSchedule[0];
 
   const recoveryMap = useMemo(
@@ -244,13 +257,24 @@ export function BodyGarageView({ initialTab }: { initialTab?: BodyGarageTab }) {
     return Math.round(vals.reduce((a, b) => a + b, 0) / Math.max(1, vals.length));
   }, [subMuscleMap]);
 
-  const startGuidedSession = (workout: AdaptiveDailyWorkout) => {
+  const todayWorkout: AdaptiveDailyWorkout | undefined = useMemo(() => {
+    if (selectedDayId !== 'today') {
+      return buildSmartWorkoutSequence(selectedDayId, db, subMuscleMap);
+    }
+    if (!scheduledTodayWorkout || scheduledTodayWorkout.isRecoveryDay) {
+      return scheduledTodayWorkout;
+    }
+    return sequenceExistingWorkout(scheduledTodayWorkout, db, subMuscleMap);
+  }, [selectedDayId, scheduledTodayWorkout, db, subMuscleMap]);
+
+  const startGuidedSession = (workout: AdaptiveDailyWorkout, customDayId?: string) => {
     if (workout.exercises.length === 0) return;
     const activeExercises = workout.exercises.filter((e) => !e.skipped);
     if (activeExercises.length === 0) {
       toast('All exercises are skipped — unskip at least one to start', 'warning');
       return;
     }
+    setLiveCustomDayId(customDayId);
     setLiveWorkout(workout);
   };
 
@@ -258,13 +282,16 @@ export function BodyGarageView({ initialTab }: { initialTab?: BodyGarageTab }) {
     return (
       <LiveWorkoutAssistant
         workout={liveWorkout}
+        customWorkoutDayId={liveCustomDayId}
         resumeDraft={resumingDraft ? db.activeWorkoutDraft : undefined}
         onExit={() => {
           setLiveWorkout(null);
+          setLiveCustomDayId(undefined);
           setResumingDraft(false);
         }}
         onFinished={() => {
           setLiveWorkout(null);
+          setLiveCustomDayId(undefined);
           setResumingDraft(false);
           setTab('calories');
         }}
@@ -340,11 +367,14 @@ export function BodyGarageView({ initialTab }: { initialTab?: BodyGarageTab }) {
           <div className="flex gap-2 shrink-0">
             <button
               onClick={() => {
+                const draft = db.activeWorkoutDraft;
                 const match =
-                  db.adaptiveSchedule.find((d) => d.date === db.activeWorkoutDraft?.workoutDate) ||
+                  draft?.customWorkout ||
+                  db.adaptiveSchedule.find((d) => d.date === draft?.workoutDate) ||
                   todayWorkout;
                 if (match) {
                   setResumingDraft(true);
+                  setLiveCustomDayId(draft?.customWorkoutDayId);
                   setLiveWorkout(match);
                 }
               }}
@@ -462,12 +492,46 @@ export function BodyGarageView({ initialTab }: { initialTab?: BodyGarageTab }) {
             </div>
           )}
 
+          {/* Smart Workout Day Selector */}
+          <div className="rounded-2xl bg-white dark:bg-[#13161B] border border-[#E2E5EA] dark:border-[#222730] p-4 space-y-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="text-xs font-bold text-[#111318] dark:text-white flex items-center gap-1.5">
+                <Sparkles className="w-3.5 h-3.5 text-orange-500" /> Smart Workout Sequence · Pick a Day
+              </p>
+              <span className="text-[11px] text-[#5A6270] dark:text-[#949BA6]">
+                Auto-ordered: Warm-Up → Primary → Secondary → Isolation → Finisher → Cool-Down
+              </span>
+            </div>
+            <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
+              {WORKOUT_DAY_PRESETS.map((preset) => {
+                const active = selectedDayId === preset.id;
+                return (
+                  <button
+                    key={preset.id}
+                    onClick={() => setSelectedDayId(preset.id)}
+                    className={`min-h-[40px] px-3.5 rounded-xl text-xs font-bold whitespace-nowrap shrink-0 border transition-colors ${
+                      active
+                        ? 'bg-orange-600 text-white border-orange-600'
+                        : 'bg-[#F5F6F8] dark:bg-[#171B22] border-[#E2E5EA] dark:border-[#262C36] text-[#111318] dark:text-[#E5E9F0] hover:border-orange-500/45'
+                    }`}
+                  >
+                    {preset.shortLabel}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
           {/* Session Summary Briefing Card */}
           <div className="rounded-2xl bg-white dark:bg-[#13161B] border border-[#E2E5EA] dark:border-[#222730] p-5 sm:p-6 space-y-4">
             <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
               <div className="space-y-1">
                 <p className="text-xs font-semibold text-orange-600 dark:text-orange-400">
-                  {todayWorkout.isRecoveryDay ? 'Scheduled Recovery' : `Assigned for ${todayWorkout.date}`}
+                  {todayWorkout.isRecoveryDay
+                    ? 'Scheduled Recovery'
+                    : selectedDayId !== 'today'
+                    ? `Smart Ordered · ${todayWorkout.focusLabel}`
+                    : `Assigned for ${todayWorkout.date}`}
                 </p>
                 <h2 className="font-display text-2xl sm:text-3xl font-extrabold text-[#111318] dark:text-white tracking-tight">
                   {todayWorkout.title}
@@ -485,8 +549,13 @@ export function BodyGarageView({ initialTab }: { initialTab?: BodyGarageTab }) {
               {!todayWorkout.isRecoveryDay && todayWorkout.exercises.length > 0 && (
                 <div className="flex flex-wrap gap-2.5">
                   <button
-                    onClick={() => startGuidedSession(todayWorkout)}
-                    className="min-h-[46px] px-5 rounded-xl bg-orange-600 hover:bg-orange-500 text-white text-sm font-bold flex items-center gap-2 whitespace-nowrap"
+                    onClick={() =>
+                      startGuidedSession(
+                        todayWorkout,
+                        selectedDayId !== 'today' ? selectedDayId : undefined
+                      )
+                    }
+                    className="min-h-[48px] px-5 rounded-xl bg-orange-600 hover:bg-orange-500 text-white text-sm font-bold flex items-center gap-2 whitespace-nowrap"
                   >
                     <Play className="w-4 h-4 fill-current" /> START WORKOUT
                   </button>
@@ -617,6 +686,15 @@ export function BodyGarageView({ initialTab }: { initialTab?: BodyGarageTab }) {
                         </span>
                         <div className="min-w-0 space-y-1">
                           <div className="flex flex-wrap items-center gap-2">
+                            {ex.sequenceStage && (
+                              <span
+                                className={`text-[10px] font-bold uppercase px-2 py-0.5 rounded border ${
+                                  getStageMeta(ex.sequenceStage).badgeClass
+                                }`}
+                              >
+                                {getStageMeta(ex.sequenceStage).shortLabel}
+                              </span>
+                            )}
                             <h3 className={`text-base font-bold text-[#111318] dark:text-white leading-snug ${ex.skipped ? 'line-through' : ''}`}>
                               {ex.exerciseName}
                             </h3>
@@ -812,9 +890,18 @@ export function BodyGarageView({ initialTab }: { initialTab?: BodyGarageTab }) {
       {/* ================== 2. AUTOMATIC 7-DAY SCHEDULE ================== */}
       {tab === 'schedule' && (
         <div className="space-y-4">
-          <p className="text-xs text-[#5A6270] dark:text-[#949BA6]">
-            Automatically organized by muscle group, exercise order (compounds → accessories → core), recovery windows, and equipment availability. Updates immediately when you submit workout feedback.
-          </p>
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#5A6270] dark:text-[#949BA6]">
+            <p className="max-w-2xl">
+              Automatically organized by muscle group, exercise order (warm-up → compounds → isolation → cool-down), recovery windows, and equipment. Swap any day below without losing workout history.
+            </p>
+            <button
+              onClick={() => setTab('routine')}
+              className="min-h-[34px] px-3 rounded-lg bg-[#F5F6F8] dark:bg-[#1A1F28] border border-[#E2E5EA] dark:border-[#262C36] font-semibold text-[#111318] dark:text-white flex items-center gap-1.5"
+            >
+              <AlarmClock className="w-3.5 h-3.5 text-orange-500" />
+              Daily Food &amp; Water Schedule
+            </button>
+          </div>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {db.adaptiveSchedule.map((day) => {
               const isToday = day.date === today;
@@ -830,21 +917,42 @@ export function BodyGarageView({ initialTab }: { initialTab?: BodyGarageTab }) {
                   }`}
                 >
                   <div className="flex items-start justify-between gap-2">
-                    <div>
+                    <div className="min-w-0">
                       <p className="font-mono-num text-[11px] font-bold text-orange-600 dark:text-orange-400">
                         {day.date} {isToday ? '· TODAY' : ''}
                       </p>
-                      <h3 className="text-sm font-bold text-[#111318] dark:text-white mt-0.5">{day.title}</h3>
+                      <h3 className="text-sm font-bold text-[#111318] dark:text-white mt-0.5 truncate">{day.title}</h3>
                       <MetaRow items={[day.focusLabel, `~${day.estimatedMinutes} min`, day.status]} />
                     </div>
-                    {!day.isRecoveryDay && day.exercises.length > 0 && (
-                      <button
-                        onClick={() => startGuidedSession(day)}
-                        className="min-h-[34px] px-3 rounded-lg bg-orange-600/12 text-orange-700 dark:text-orange-300 hover:bg-orange-600 hover:text-white text-[11px] font-semibold whitespace-nowrap shrink-0"
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <select
+                        aria-label={`Change workout plan for ${day.date}`}
+                        defaultValue=""
+                        onChange={(e) => {
+                          const val = e.target.value as Exclude<WorkoutDayPresetId, 'today'> | 'recovery' | '';
+                          if (!val) return;
+                          updateAdaptiveScheduleDay(day.date, val);
+                          e.target.value = '';
+                        }}
+                        className="min-h-[34px] px-2 rounded-lg bg-[#F5F6F8] dark:bg-[#1A1F28] border border-[#E2E5EA] dark:border-[#262C36] text-[11px] font-semibold"
                       >
-                        Train
-                      </button>
-                    )}
+                        <option value="">Change Day…</option>
+                        <option value="recovery">Recovery Day</option>
+                        {WORKOUT_DAY_PRESETS.filter((p) => p.id !== 'today').map((p) => (
+                          <option key={p.id} value={p.id}>
+                            {p.label}
+                          </option>
+                        ))}
+                      </select>
+                      {!day.isRecoveryDay && day.exercises.length > 0 && (
+                        <button
+                          onClick={() => startGuidedSession(day)}
+                          className="min-h-[34px] px-3 rounded-lg bg-orange-600/12 text-orange-700 dark:text-orange-300 hover:bg-orange-600 hover:text-white text-[11px] font-semibold whitespace-nowrap shrink-0"
+                        >
+                          Train
+                        </button>
+                      )}
+                    </div>
                   </div>
 
                   {day.exercises.length > 0 ? (
@@ -871,6 +979,15 @@ export function BodyGarageView({ initialTab }: { initialTab?: BodyGarageTab }) {
                       {day.coachBriefing}
                     </p>
                   )}
+
+                  <div className="pt-2 border-t border-[#E2E5EA] dark:border-[#1E232B] flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#5A6270] dark:text-[#949BA6]">
+                    <span>
+                      Water Goal: <strong className="text-sky-600 dark:text-sky-400">{db.settings.waterTargetLiters.toFixed(1)} L</strong>
+                    </span>
+                    <span>
+                      Diet Plan: <strong className="capitalize">{db.profile.dietPreference.replace('_', ' ')}</strong>
+                    </span>
+                  </div>
                 </div>
               );
             })}
@@ -1540,6 +1657,11 @@ function ReportsAndRecoveryPanel({
   const [showInspector, setShowInspector] = useState(false);
 
   const report = useMemo(() => buildAdaptiveReport(db, period), [db, period]);
+  const [monitorPeriod, setMonitorPeriod] = useState<'daily' | 'weekly'>('weekly');
+  const monitorReport = useMemo(
+    () => buildMonitoringPeriodReport(db, monitorPeriod),
+    [db, monitorPeriod]
+  );
 
   const chartData = useMemo(() => {
     const days = lastNDaysISO(period === 'weekly' ? 7 : 14);
@@ -1558,6 +1680,78 @@ function ReportsAndRecoveryPanel({
 
   return (
     <div className="space-y-5">
+      {/* Daily & Weekly AI Workout Monitoring Report */}
+      <div className="rounded-2xl bg-white dark:bg-[#13161B] border border-[#E2E5EA] dark:border-[#222730] p-5 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 className="text-base font-bold text-[#111318] dark:text-white flex items-center gap-2">
+              <ShieldCheck className="w-4 h-4 text-emerald-500" />
+              AI Workout Monitoring Report ({monitorPeriod === 'daily' ? 'Today' : 'Last 7 Days'})
+            </h2>
+            <p className="text-xs text-[#5A6270] dark:text-[#949BA6] mt-0.5">
+              Compares planned vs completed workouts, skipped exercises, verified sets/reps, and recovery cues.
+            </p>
+          </div>
+          <div className="inline-flex p-1 rounded-xl bg-[#EBECEF] dark:bg-[#161A21] border border-[#E2E5EA] dark:border-[#222730]">
+            {(['daily', 'weekly'] as const).map((mp) => (
+              <button
+                key={mp}
+                onClick={() => setMonitorPeriod(mp)}
+                className={`min-h-[34px] px-3.5 rounded-lg text-xs font-semibold capitalize ${
+                  monitorPeriod === mp ? 'bg-white dark:bg-[#232832] text-[#111318] dark:text-white shadow-sm' : 'text-[#5A6270]'
+                }`}
+              >
+                {mp}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+          <div className="p-3 rounded-xl bg-[#F5F6F8] dark:bg-[#171B22]">
+            <p className="text-[#5A6270] dark:text-[#949BA6]">Workouts</p>
+            <p className="font-mono-num text-xl font-extrabold text-[#111318] dark:text-white">
+              {monitorReport.completedWorkouts}/{monitorReport.plannedWorkouts}
+            </p>
+            <p className="text-[10px] text-[#5A6270]">
+              {monitorReport.consistencyPct}% consistency
+              {monitorPeriod === 'weekly' && monitorReport.weekDeltaWorkouts !== 0
+                ? ` (${monitorReport.weekDeltaWorkouts > 0 ? '+' : ''}${monitorReport.weekDeltaWorkouts} vs last wk)`
+                : ''}
+            </p>
+          </div>
+          <div className="p-3 rounded-xl bg-[#F5F6F8] dark:bg-[#171B22]">
+            <p className="text-[#5A6270] dark:text-[#949BA6]">Compliance Avg</p>
+            <p className="font-mono-num text-xl font-extrabold text-orange-600 dark:text-orange-400">
+              {monitorReport.avgCompliancePct}%
+            </p>
+            <p className="text-[10px] text-[#5A6270]">
+              {monitorReport.exercisesFollowed} followed · {monitorReport.exercisesSkipped} skipped
+            </p>
+          </div>
+          <div className="p-3 rounded-xl bg-[#F5F6F8] dark:bg-[#171B22]">
+            <p className="text-[#5A6270] dark:text-[#949BA6]">Sets / Reps</p>
+            <p className="font-mono-num text-xl font-extrabold text-[#111318] dark:text-white">
+              {monitorReport.totalSets} / {monitorReport.totalReps}
+            </p>
+            <p className="text-[10px] text-[#5A6270]">{formatDuration(monitorReport.totalDurationSec)} total</p>
+          </div>
+          <div className="p-3 rounded-xl bg-[#F5F6F8] dark:bg-[#171B22]">
+            <p className="text-[#5A6270] dark:text-[#949BA6]">Est. Calories</p>
+            <p className="font-mono-num text-xl font-extrabold text-emerald-600 dark:text-emerald-400">
+              ~{monitorReport.estimatedCalories}
+            </p>
+            <p className="text-[10px] text-[#5A6270]">
+              Manual {monitorReport.monitoringSources.manual} · Sensor {monitorReport.monitoringSources.motion_sensor} · Cam {monitorReport.monitoringSources.camera_pose}
+            </p>
+          </div>
+        </div>
+
+        <p className="text-xs text-[#111318] dark:text-[#E5E9F0] bg-[#F5F6F8] dark:bg-[#171B22] rounded-xl p-3">
+          <strong>Recovery Recommendation:</strong> {monitorReport.recoveryRecommendation}
+        </p>
+      </div>
+
       {/* Period toggle + Report Summary */}
       <div className="rounded-2xl bg-white dark:bg-[#13161B] border border-[#E2E5EA] dark:border-[#222730] p-5 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">

@@ -38,6 +38,7 @@ export function RunningPerformanceTracker() {
   const [gpsStatus, setGpsStatus] = useState<'idle' | 'active' | 'unsupported' | 'denied'>('idle');
   const lastSampleRef = useRef<GpsSample | null>(null);
   const watchIdRef = useRef<number | null>(null);
+  const pausedRef = useRef<boolean>(false);
 
   // Manual entry state
   const [showManual, setShowManual] = useState(false);
@@ -48,6 +49,10 @@ export function RunningPerformanceTracker() {
   const [dupWarning, setDupWarning] = useState<RunningSession | null>(null);
 
   const gpsSupported = typeof navigator !== 'undefined' && 'geolocation' in navigator;
+
+  useEffect(() => {
+    pausedRef.current = paused;
+  }, [paused]);
 
   // Elapsed timer during live GPS run
   useEffect(() => {
@@ -77,6 +82,7 @@ export function RunningPerformanceTracker() {
     }
     setTracking(true);
     setPaused(false);
+    pausedRef.current = false;
     setStartedAt(new Date().toISOString());
     setElapsedSec(0);
     setDistanceKm(0);
@@ -87,7 +93,10 @@ export function RunningPerformanceTracker() {
 
     watchIdRef.current = navigator.geolocation.watchPosition(
       (pos) => {
-        if (paused) return;
+        if (pausedRef.current) {
+          lastSampleRef.current = null;
+          return;
+        }
         const { latitude, longitude, speed, accuracy } = pos.coords;
         if (accuracy && accuracy > 60) return; // Filter coarse cellular jumps
         const now = pos.timestamp || Date.now();

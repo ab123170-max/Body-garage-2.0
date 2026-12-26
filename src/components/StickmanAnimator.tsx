@@ -1300,6 +1300,7 @@ export interface StickmanDemoProps {
   externalPhase?: number;
   externalCycleLabel?: string;
   externalTempoLabel?: string;
+  initialSpeed?: number;
 }
 
 export function StickmanDemo({
@@ -1315,15 +1316,20 @@ export function StickmanDemo({
   externalPhase,
   externalCycleLabel,
   externalTempoLabel,
+  initialSpeed = 1,
 }: StickmanDemoProps) {
   const [playing, setPlaying] = useState(autoPlay);
-  const [speed, setSpeed] = useState<number>(1);
+  const [speed, setSpeed] = useState<number>(initialSpeed);
   const [phase, setPhase] = useState(0);
   const [cycleLabel, setCycleLabel] = useState<string>(isIsometric ? 'Bracing Hold' : 'Start Position');
   const lastTimeRef = useRef<number | null>(null);
   const progRef = useRef(0);
   const prevCycleRef = useRef(0);
   const controlled = typeof externalPhase === 'number';
+
+  useEffect(() => {
+    setSpeed(initialSpeed);
+  }, [initialSpeed, animationType]);
 
   useEffect(() => {
     setPlaying(autoPlay);
@@ -1530,25 +1536,28 @@ export function StickmanDemo({
               onClick={() => {
                 progRef.current = 0;
                 setPhase(0);
+                setPlaying(true);
               }}
-              aria-label="Restart animation"
-              className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-lg text-[#5A6270] dark:text-[#949BA6] hover:bg-slate-200/70 dark:hover:bg-[#1C2027] transition-colors"
+              aria-label="Replay animation from start"
+              className="min-h-[36px] px-2.5 flex items-center justify-center gap-1 rounded-lg text-xs font-semibold text-[#5A6270] dark:text-[#949BA6] hover:bg-slate-200/70 dark:hover:bg-[#1C2027] transition-colors"
             >
               <RotateCcw className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">Replay</span>
             </button>
           </div>
           <div className="flex items-center gap-1">
-            {[0.75, 1, 1.5].map((s) => (
+            {[0.5, 0.75, 1, 1.5].map((s) => (
               <button
                 key={s}
                 onClick={() => setSpeed(s)}
-                className={`min-h-[32px] px-2.5 rounded-md text-[11px] font-mono-num font-semibold transition-colors ${
+                title={s <= 0.75 ? `Slow motion (${s}×)` : `Speed ${s}×`}
+                className={`min-h-[32px] px-2 rounded-md text-[11px] font-mono-num font-semibold transition-colors ${
                   speed === s
                     ? 'bg-orange-600 text-white'
                     : 'text-[#5A6270] dark:text-[#949BA6] hover:bg-slate-200/70 dark:hover:bg-[#1C2027]'
                 }`}
               >
-                {s}x
+                {s === 0.5 ? 'Slow 0.5×' : `${s}×`}
               </button>
             ))}
           </div>
@@ -1567,6 +1576,7 @@ export function StickmanAnimator({
   externalPhase,
   externalCycleLabel,
   externalTempoLabel,
+  initialSpeed = 1,
 }: {
   exercise: Exercise;
   compact?: boolean;
@@ -1576,6 +1586,7 @@ export function StickmanAnimator({
   externalPhase?: number;
   externalCycleLabel?: string;
   externalTempoLabel?: string;
+  initialSpeed?: number;
 }) {
   return (
     <StickmanDemo
@@ -1591,6 +1602,7 @@ export function StickmanAnimator({
       externalPhase={externalPhase}
       externalCycleLabel={externalCycleLabel}
       externalTempoLabel={externalTempoLabel}
+      initialSpeed={initialSpeed}
     />
   );
 }

@@ -1132,7 +1132,7 @@ export function computeImmediateFeedbackOutcome(
   programId: AdaptiveProgramId
 ): { nextActionSummary: string; nextWeightKg: number; nextReps: string } {
   const program = ADAPTIVE_PROGRAMS[programId] || ADAPTIVE_PROGRAMS.muscle_building;
-  const nums = feedback.prescribedReps.match(/\d+/g)?.map(Number) || program.compoundReps;
+  const nums = (feedback.prescribedReps || '').match(/\d+/g)?.map(Number) || program.compoundReps;
   const minReps = nums[0] || 8;
   const maxReps = nums[1] || minReps;
   const isLower = exercise.primaryMuscle === 'Quadriceps' || exercise.primaryMuscle === 'Hamstrings' || exercise.equipment === 'Barbell';

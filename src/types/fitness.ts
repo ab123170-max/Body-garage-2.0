@@ -11,7 +11,10 @@ export type GoalType =
   | 'aesthetic'
   | 'strength'
   | 'calisthenics'
+  | 'army_prep'
+  | 'police_prep'
   | 'endurance'
+  | 'general_fitness'
   | 'athletic'
   | 'maintenance'
   | 'mobility';
@@ -118,6 +121,10 @@ export interface UserProfile {
   trainingDaysPerWeek: number;
   activityLevel: ActivityLevel;
   primaryGoal: GoalType;
+  secondaryGoals?: GoalType[];
+  trainingLocation?: 'home' | 'gym';
+  injuries?: AdaptiveLimitation[];
+  injuryNotes?: string;
   hypertrophyMode: boolean; // Intense Bodybuilding & Hypertrophy Mode
   dietPreference: DietPreference;
   weeklyBudgetTier: 'low' | 'moderate' | 'flexible';
@@ -217,6 +224,7 @@ export interface WorkoutSession {
   prsAchieved: { exerciseId: string; exerciseName: string; metric: string; value: number }[];
   overallRecovery: 'poor' | 'fair' | 'good' | 'great';
   hypertrophyModeUsed: boolean;
+  monitoring?: WorkoutMonitoringRecord;
 }
 
 export type MealSlot = 'Breakfast' | 'Lunch' | 'Dinner' | 'Snacks';
@@ -566,6 +574,92 @@ export interface AdaptiveAssessment {
   updatedAt: string;
 }
 
+export type WorkoutSequenceStage =
+  | 'warmup'
+  | 'primary_compound'
+  | 'secondary_compound'
+  | 'isolation'
+  | 'bodyweight_finisher'
+  | 'cooldown';
+
+export type ExerciseCompletionStatus = 'PENDING' | 'IN_PROGRESS' | 'COMPLETED' | 'SKIPPED';
+
+export type MonitoringMethod = 'manual' | 'motion_sensor' | 'camera_pose';
+
+export type MonitoringVerificationStatus =
+  | 'completed'
+  | 'in_progress'
+  | 'needs_confirmation'
+  | 'skipped'
+  | 'missed'
+  | 'not_started';
+
+export type MonitoringSource = 'manual' | 'motion_sensor' | 'camera_pose' | 'mixed' | 'none';
+
+export interface ExerciseMonitoringRecord {
+  exerciseId: string;
+  exerciseName: string;
+  plannedSets: number;
+  completedSets: number;
+  plannedReps: number;
+  manualReps: number;
+  autoDetectedReps: number;
+  confirmedAutoReps: number;
+  startedAt?: string;
+  durationSec: number;
+  plannedRestSec: number;
+  actualRestSec: number;
+  restOverrunCount: number;
+  inactivityPrompts: number;
+  followedSequence: boolean;
+  status: MonitoringVerificationStatus;
+  source: MonitoringSource;
+  skipReason?: string;
+  postureNotes?: string[];
+}
+
+export interface WorkoutMonitoringAlert {
+  id: string;
+  severity: 'info' | 'warning' | 'danger' | 'success';
+  kind:
+    | 'missed_workout'
+    | 'wrong_sequence'
+    | 'incomplete_set'
+    | 'rest_overrun'
+    | 'inactivity_check'
+    | 'forgot_set_log'
+    | 'workout_completed';
+  title: string;
+  message: string;
+  timestamp: string;
+}
+
+export interface SupervisorInsight {
+  id: string;
+  category: 'compliance' | 'sequence' | 'progression' | 'recovery' | 'consistency';
+  severity: 'positive' | 'caution' | 'action';
+  title: string;
+  detail: string;
+}
+
+export interface WorkoutMonitoringRecord {
+  complianceScore: number; // 0..100
+  breakdown: {
+    exercisesScore: number; // max 35
+    setsScore: number; // max 25
+    repsScore: number; // max 20
+    adherenceScore: number; // max 10 (duration/rest)
+    sequenceScore: number; // max 10
+  };
+  exercises: ExerciseMonitoringRecord[];
+  activeMethodsUsed: MonitoringMethod[];
+  alertsTriggered: WorkoutMonitoringAlert[];
+  supervisorInsights: SupervisorInsight[];
+  estimatedCalories: number;
+  totalRestSec: number;
+  sequenceFollowedPct: number;
+}
+
 export interface AdaptiveExercisePrescription {
   exerciseId: string;
   exerciseName: string;
@@ -574,6 +668,10 @@ export interface AdaptiveExercisePrescription {
   targetSubMuscles?: SubMuscleId[];
   equipment: EquipmentType;
   role: 'compound' | 'secondary' | 'isolation' | 'core' | 'conditioning';
+  sequenceStage?: WorkoutSequenceStage;
+  sequenceOrder?: number;
+  sequenceReason?: string;
+  restRecommendationReason?: string;
   sets: number;
   repRange: string;
   targetRepsMin: number;
@@ -817,6 +915,9 @@ export interface ActiveWorkoutDraft {
   activeIdx: number;
   totalRestSecAccumulated: number;
   skippedIds: Record<string, boolean>;
+  completionStatuses?: Record<string, ExerciseCompletionStatus>;
+  customWorkoutDayId?: string;
+  customWorkout?: AdaptiveDailyWorkout;
   setsByEx: Record<string, ActiveWorkoutDraftSet[]>;
   liveEstimatedCalories: number;
 }
@@ -1067,5 +1168,16 @@ export interface DatabaseState {
   sopProgress: SopProgressState;
   routineState: RoutineAutomationState;
   activeWorkoutDraft?: ActiveWorkoutDraft;
+  videoOverrides?: Record<string, VideoMappingOverride>;
   lastBackupAt?: string;
+}
+
+export interface VideoMappingOverride {
+  exerciseKey: string; // exerciseId or normalized exercise name
+  exerciseName: string;
+  youtubeId: string;
+  title: string;
+  channelTitle?: string;
+  variation?: 'all' | 'beginner' | 'advanced' | 'warmup' | 'cooldown';
+  updatedAt: string;
 }

@@ -6,7 +6,7 @@ import {
 } from '../types/fitness';
 import { ADAPTIVE_PROGRAMS } from './adaptiveEngine';
 import { ANATOMY_MUSCLES, computeAnatomyRecoveryMap } from './muscleAnatomyData';
-import { todayISO } from './science';
+import { calculateNutritionTargets, todayISO } from './science';
 
 /* ============================================================================
  * 1. TIME UTILITIES (Timezone & DST safe using local wall-clock HH:MM)
@@ -66,39 +66,52 @@ export const ROUTINE_CATEGORY_META: Record<RoutineCategory, { label: string; col
 
 function getPersonalizedMeals(db: DatabaseState) {
   const diet = db.profile.dietPreference;
-  const goal = db.adaptiveAssessment.programId;
-  const isFatLoss = goal === 'fat_loss';
+  const targets = calculateNutritionTargets(db.profile);
+  // Safe calorie scaling — respects Mifflin-St Jeor floor/cap computed in science.ts
+  const scale = Math.max(0.75, Math.min(1.45, targets.calories / 2200));
+  const sc = (base: number) => Math.round((base * scale) / 10) * 10;
 
   if (diet === 'vegan') {
     return {
-      breakfast: { food: 'Tofu scramble with oats & berries', serving: '1 bowl + 1 fruit', kcal: isFatLoss ? 380 : 480 },
-      morningSnack: { food: 'Roasted chickpeas & apple', serving: '1 cup chickpeas + 1 apple', kcal: 210 },
-      lunch: { food: 'Lentil dal, brown rice & sautéed greens', serving: '1.5 cups dal + 1 cup rice', kcal: isFatLoss ? 480 : 620 },
-      preWorkout: { food: 'Banana & peanut butter toast', serving: '1 banana + 1 slice toast', kcal: 250 },
-      postWorkout: { food: 'Soy/pea protein shake & dates', serving: '1 scoop + 2 dates', kcal: 240 },
-      eveningSnack: { food: 'Mixed nuts & cucumber slices', serving: '25 g nuts', kcal: 170 },
-      dinner: { food: 'Bean & quinoa bowl with avocado', serving: '1 large bowl', kcal: isFatLoss ? 430 : 560 },
+      breakfast: { food: 'Tofu scramble with oats & berries', serving: '1 bowl + 1 fruit', kcal: sc(430) },
+      morningSnack: { food: 'Roasted chickpeas & apple', serving: '1 cup chickpeas + 1 apple', kcal: sc(200) },
+      lunch: { food: 'Lentil dal, brown rice & sautéed greens', serving: '1.5 cups dal + 1 cup rice', kcal: sc(560) },
+      preWorkout: { food: 'Banana & peanut butter toast', serving: '1 banana + 1 slice toast', kcal: sc(230) },
+      postWorkout: { food: 'Soy/pea protein shake & dates', serving: '1 scoop + 2 dates', kcal: sc(230) },
+      eveningSnack: { food: 'Mixed nuts & cucumber slices', serving: '25 g nuts', kcal: sc(160) },
+      dinner: { food: 'Bean & quinoa bowl with avocado', serving: '1 large bowl', kcal: sc(490) },
     };
   }
   if (diet === 'vegetarian') {
     return {
-      breakfast: { food: 'Oats with milk, banana & almonds', serving: '1 bowl + 10 almonds', kcal: isFatLoss ? 380 : 490 },
-      morningSnack: { food: 'Greek yogurt & seasonal fruit', serving: '1 cup yogurt', kcal: 190 },
-      lunch: { food: 'Paneer curry, 2 roti & salad', serving: '100 g paneer + 2 roti', kcal: isFatLoss ? 490 : 640 },
-      preWorkout: { food: 'Banana & light curd or toast', serving: '1 medium banana', kcal: 210 },
-      postWorkout: { food: 'Whey or milk protein shake + fruit', serving: '1 scoop + 1 fruit', kcal: 250 },
-      eveningSnack: { food: 'Roasted chana & green tea', serving: '1 small bowl', kcal: 160 },
-      dinner: { food: 'Dal, grilled paneer/tofu & steamed veggies', serving: '1 bowl dal + 80 g paneer', kcal: isFatLoss ? 430 : 560 },
+      breakfast: { food: 'Oats with milk, banana & almonds', serving: '1 bowl + 10 almonds', kcal: sc(440) },
+      morningSnack: { food: 'Greek yogurt & seasonal fruit', serving: '1 cup yogurt', kcal: sc(180) },
+      lunch: { food: 'Paneer curry, 2 roti & salad', serving: '100 g paneer + 2 roti', kcal: sc(570) },
+      preWorkout: { food: 'Banana & light curd or toast', serving: '1 medium banana', kcal: sc(200) },
+      postWorkout: { food: 'Whey or milk protein shake + fruit', serving: '1 scoop + 1 fruit', kcal: sc(240) },
+      eveningSnack: { food: 'Roasted chana & green tea', serving: '1 small bowl', kcal: sc(150) },
+      dinner: { food: 'Dal, grilled paneer/tofu & steamed veggies', serving: '1 bowl dal + 80 g paneer', kcal: sc(490) },
+    };
+  }
+  if (diet === 'budget') {
+    return {
+      breakfast: { food: '2 boiled eggs, oats or beaten rice (chiura) & banana', serving: '2 eggs + 1 bowl + 1 banana', kcal: sc(430) },
+      morningSnack: { food: 'Roasted chana / peanuts & seasonal fruit', serving: '1 small handful + fruit', kcal: sc(190) },
+      lunch: { food: 'Dal-bhat, seasonal tarkari, egg or chicken curry', serving: '1 plate balanced dal-bhat', kcal: sc(590) },
+      preWorkout: { food: 'Banana & black tea/coffee', serving: '1 medium banana', kcal: sc(180) },
+      postWorkout: { food: '3 boiled egg whites (or soya chunks) & fruit', serving: '3 whites + 1 fruit', kcal: sc(220) },
+      eveningSnack: { food: 'Roasted soya/chana & cucumber', serving: '1 small bowl', kcal: sc(160) },
+      dinner: { food: '2–3 roti, thick lentil dal & veggies/chicken', serving: '1 bowl dal + side protein', kcal: sc(490) },
     };
   }
   return {
-    breakfast: { food: 'Two boiled eggs, 2 roti & fruit', serving: '2 eggs + 2 roti + 1 fruit', kcal: isFatLoss ? 390 : 490 },
-    morningSnack: { food: 'Yogurt bowl or handful of almonds', serving: '1 cup yogurt', kcal: 190 },
-    lunch: { food: 'Grilled chicken, rice, dal & salad', serving: '150 g chicken + 1 cup rice', kcal: isFatLoss ? 500 : 660 },
-    preWorkout: { food: 'Banana & black coffee or light toast', serving: '1 banana + 1 toast', kcal: 220 },
-    postWorkout: { food: 'Protein shake with banana or eggs', serving: '1 scoop (or 3 egg whites)', kcal: 240 },
-    eveningSnack: { food: 'Roasted chana / boiled egg & fruit', serving: '1 small serving', kcal: 170 },
-    dinner: { food: 'Chicken or fish, vegetables & 2 roti', serving: '150 g protein + veggies', kcal: isFatLoss ? 430 : 570 },
+    breakfast: { food: 'Two boiled eggs, 2 roti & fruit', serving: '2 eggs + 2 roti + 1 fruit', kcal: sc(440) },
+    morningSnack: { food: 'Yogurt bowl or handful of almonds', serving: '1 cup yogurt', kcal: sc(180) },
+    lunch: { food: 'Grilled chicken, rice, dal & salad', serving: '150 g chicken + 1 cup rice', kcal: sc(580) },
+    preWorkout: { food: 'Banana & black coffee or light toast', serving: '1 banana + 1 toast', kcal: sc(210) },
+    postWorkout: { food: 'Protein shake with banana or eggs', serving: '1 scoop (or 3 egg whites)', kcal: sc(230) },
+    eveningSnack: { food: 'Roasted chana / boiled egg & fruit', serving: '1 small serving', kcal: sc(160) },
+    dinner: { food: 'Chicken or fish, vegetables & 2 roti', serving: '150 g protein + veggies', kcal: sc(500) },
   };
 }
 
@@ -711,3 +724,99 @@ export function downloadRoutineIcs(items: RoutineItem[]) {
   document.body.removeChild(a);
   URL.revokeObjectURL(url);
 }
+
+/* ============================================================================
+ * 8. SMART ROUTINE ADAPTATION (Fatigue, Limited Time, Missed Workout, Goal)
+ * Never forces users to train through pain or inadequate recovery!
+ * ============================================================================ */
+
+export type RoutineAdaptationReason =
+  | 'fatigue_recovery'
+  | 'limited_time'
+  | 'missed_workout'
+  | 'goal_change';
+
+export function adaptDailyRoutine(
+  db: DatabaseState,
+  reason: RoutineAdaptationReason
+): { items: RoutineItem[]; note: string } {
+  const base =
+    db.routineState.items.length > 0
+      ? db.routineState.items.map((it) => ({ ...it }))
+      : generatePersonalizedRoutine(db);
+
+  if (reason === 'fatigue_recovery') {
+    const adapted = base.map((it) => {
+      if (it.category === 'workout') {
+        return {
+          ...it,
+          title: 'Active Recovery & Gentle Mobility',
+          description: 'Fatigue / recovery mode active: swap heavy lifting for 20 min gentle stretching, light walking, and extra rest.',
+          durationMin: 25,
+          actionTarget: 'muscle_recovery' as const,
+        };
+      }
+      if (it.id === 'rt_sleep_prep') {
+        return {
+          ...it,
+          timeHHMM: minutesToTime(timeToMinutes(it.timeHHMM) - 20),
+          description: 'Earlier wind-down tonight for extra recovery and deep sleep.',
+        };
+      }
+      return it;
+    });
+    return {
+      items: resolveNoOverlap(adapted, 15),
+      note: 'Swapped today’s workout for active recovery & shifted sleep prep 20 min earlier.',
+    };
+  }
+
+  if (reason === 'limited_time') {
+    const adapted = base.map((it) => {
+      if (it.category === 'workout') {
+        return {
+          ...it,
+          title: 'Express 30-Min Smart Workout',
+          description: 'Condensed session: focus on warm-up + 2 key compound lifts + 1 accessory finisher.',
+          durationMin: 30,
+        };
+      }
+      if (it.id === 'rt_morning_cardio') {
+        return { ...it, enabled: false };
+      }
+      return it;
+    });
+    return {
+      items: resolveNoOverlap(adapted, 15),
+      note: 'Condensed workout to 30 min and paused optional morning cardio to save time.',
+    };
+  }
+
+  if (reason === 'missed_workout') {
+    const nowMin = new Date().getHours() * 60 + new Date().getMinutes();
+    const rescheduleMin = Math.min(20 * 60 + 30, nowMin + 45);
+    const adapted = base.map((it) => {
+      if (it.category === 'workout') {
+        return {
+          ...it,
+          timeHHMM: minutesToTime(rescheduleMin),
+          description: 'Rescheduled after missed window — do a shorter focused session or switch to recovery if tired.',
+          durationMin: 35,
+        };
+      }
+      return it;
+    });
+    return {
+      items: resolveNoOverlap(adapted, 15),
+      note: `Rescheduled workout to ${formatTime12h(minutesToTime(rescheduleMin))} (35 min focused) — no guilt if you prefer recovery today.`,
+    };
+  }
+
+  // goal_change: rebuild fresh from updated profile/goal/diet targets
+  const fresh = generatePersonalizedRoutine(db);
+  return {
+    items: fresh,
+    note: 'Rebuilt full daily routine, meal portions, and hydration targets from your latest profile & goals.',
+  };
+}
+

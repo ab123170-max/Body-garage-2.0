@@ -50,4 +50,13 @@ export const FOOD_DATABASE: FoodItem[] = [
   { id: 'whole_milk', name: 'Whole Milk', servingLabel: '250 ml', gramsPerServing: 250, calories: 150, proteinG: 8, carbsG: 12, fatG: 8, fiberG: 0, tags: ['vegetarian', 'budget', 'whole_food'] },
   { id: 'soy_milk', name: 'Unsweetened Soy Milk', servingLabel: '250 ml', gramsPerServing: 250, calories: 85, proteinG: 7, carbsG: 4, fatG: 4, fiberG: 1, tags: ['vegan', 'vegetarian', 'budget'] },
   { id: 'chia_seeds', name: 'Chia Seeds', servingLabel: '2 tbsp (28 g)', gramsPerServing: 28, calories: 138, proteinG: 4.7, carbsG: 12, fatG: 8.7, fiberG: 9.8, tags: ['vegan', 'vegetarian', 'whole_food'] },
+
+  // NEPALI & SOUTH ASIAN BUDGET STAPLES
+  { id: 'bhat_steamed_rice', name: 'Bhat (Steamed Nepali Rice)', servingLabel: '1 bowl (180 g)', gramsPerServing: 180, calories: 234, proteinG: 4.5, carbsG: 51, fatG: 0.5, fiberG: 0.8, tags: ['vegan', 'vegetarian', 'budget', 'whole_food'] },
+  { id: 'roti_chapati', name: 'Whole-Wheat Roti / Chapati', servingLabel: '2 rotis (80 g)', gramsPerServing: 80, calories: 210, proteinG: 7.2, carbsG: 38, fatG: 3.0, fiberG: 5.2, tags: ['vegan', 'vegetarian', 'budget', 'whole_food'] },
+  { id: 'tarkari_mixed_veg', name: 'Tarkari (Mixed Seasonal Veg)', servingLabel: '1 bowl (150 g)', gramsPerServing: 150, calories: 95, proteinG: 3.2, carbsG: 13, fatG: 3.4, fiberG: 4.5, tags: ['vegan', 'vegetarian', 'budget', 'whole_food'] },
+  { id: 'chana_chickpeas_nepal', name: 'Chana (Boiled Spiced Chickpeas)', servingLabel: '1 bowl (150 g)', gramsPerServing: 150, calories: 220, proteinG: 12.2, carbsG: 35, fatG: 3.5, fiberG: 9.8, tags: ['vegan', 'vegetarian', 'budget', 'whole_food'] },
+  { id: 'rajma_kidney_beans', name: 'Rajma (Red Kidney Beans)', servingLabel: '1 bowl (150 g)', gramsPerServing: 150, calories: 190, proteinG: 12.8, carbsG: 34, fatG: 0.8, fiberG: 10.6, tags: ['vegan', 'vegetarian', 'budget', 'whole_food'] },
+  { id: 'soya_chunks_bhatmas', name: 'Soya Chunks / Bhatmas (cooked)', servingLabel: '1 bowl (50 g dry eq.)', gramsPerServing: 150, calories: 173, proteinG: 26, carbsG: 16, fatG: 0.5, fiberG: 6.5, tags: ['vegan', 'vegetarian', 'high_protein', 'budget', 'whole_food'] },
+  { id: 'gundruk_saag', name: 'Gundruk / Leafy Saag (cooked)', servingLabel: '1 bowl (120 g)', gramsPerServing: 120, calories: 42, proteinG: 3.8, carbsG: 5.5, fatG: 0.6, fiberG: 3.9, tags: ['vegan', 'vegetarian', 'budget', 'whole_food'] },
 ];

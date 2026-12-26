@@ -39,6 +39,7 @@ import { computeSubMuscleRecoveryMap } from '../../engines/muscleIntelligence';
 import {
   buildAnonymizedCoachContext,
   computeFitnessMonitorMetrics,
+  pingGeminiServer,
   requestGeminiFitnessReport,
   requestGeminiWorkoutPlan,
 } from '../../engines/geminiTrainerClient';
@@ -95,6 +96,13 @@ export function GeminiTrainerDashboard({
     model: string;
     geminiConfigured: boolean;
   }>({ checked: false, model: 'gemini-helium', geminiConfigured: false });
+  const [pingState, setPingState] = useState<{
+    testing: boolean;
+    ok?: boolean;
+    latencyMs?: number;
+    model?: string;
+    message?: string;
+  }>({ testing: false });
 
   const [goalNote, setGoalNote] = useState('');
   const [planningLoading, setPlanningLoading] = useState(false);
@@ -138,6 +146,30 @@ export function GeminiTrainerDashboard({
       });
     } catch {
       setHealthStatus((prev) => ({ ...prev, checked: true, geminiConfigured: false }));
+    }
+  };
+
+  const handleTestConnection = async () => {
+    setPingState({ testing: true });
+    await checkHealth();
+    const res = await pingGeminiServer();
+    if (res.ok) {
+      setPingState({
+        testing: false,
+        ok: true,
+        latencyMs: res.latencyMs,
+        model: res.model,
+        message: `Verified live response from ${res.model}${res.latencyMs !== undefined ? ` in ${res.latencyMs} ms` : ''}.`,
+      });
+      toast(`Gemini connected (${res.latencyMs ?? '?'} ms)`, 'success');
+    } else {
+      setPingState({
+        testing: false,
+        ok: false,
+        model: res.model,
+        message: res.error || 'Gemini connection test failed.',
+      });
+      toast('Gemini connection test failed', 'warning');
     }
   };
 
@@ -279,6 +311,18 @@ export function GeminiTrainerDashboard({
 
           <div className="flex flex-wrap items-center gap-2">
             <button
+              onClick={() => void handleTestConnection()}
+              disabled={pingState.testing}
+              className="min-h-[44px] px-3.5 rounded-xl border border-[#E2E5EA] dark:border-[#262C36] hover:border-orange-500/45 bg-white dark:bg-[#171B22] text-xs font-semibold text-[#111318] dark:text-white flex items-center gap-1.5 disabled:opacity-50"
+            >
+              {pingState.testing ? (
+                <Loader2 className="w-4 h-4 animate-spin text-orange-500" />
+              ) : (
+                <Wifi className="w-4 h-4 text-orange-500" />
+              )}
+              Test Connection
+            </button>
+            <button
               onClick={() => void checkHealth()}
               aria-label="Refresh AI status"
               className="min-h-[44px] min-w-[44px] px-3 rounded-xl border border-[#E2E5EA] dark:border-[#262C36] hover:border-orange-500/45 flex items-center justify-center text-[#5A6270] dark:text-[#949BA6]"
@@ -295,6 +339,23 @@ export function GeminiTrainerDashboard({
             </button>
           </div>
         </div>
+
+        {pingState.message && (
+          <div
+            className={`rounded-xl p-3 text-xs flex items-start gap-2 border ${
+              pingState.ok
+                ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-800 dark:text-emerald-200'
+                : 'bg-amber-500/10 border-amber-500/30 text-amber-800 dark:text-amber-200'
+            }`}
+          >
+            {pingState.ok ? (
+              <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5 text-emerald-500" />
+            ) : (
+              <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-amber-500" />
+            )}
+            <span>{pingState.message}</span>
+          </div>
+        )}
 
         <div className="flex flex-col sm:flex-row gap-2.5 pt-2 border-t border-[#E2E5EA] dark:border-[#222730]">
           <input

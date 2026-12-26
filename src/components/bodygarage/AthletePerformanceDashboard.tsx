@@ -293,8 +293,16 @@ export function AthletePerformanceDashboard() {
                 <input
                   type="number"
                   step="0.5"
-                  value={db.profile.currentWeightKg}
-                  onChange={(e) => updateProfile({ currentWeightKg: Math.max(30, Number(e.target.value) || 70) })}
+                  min={30}
+                  max={300}
+                  defaultValue={db.profile.currentWeightKg}
+                  key={`apd-wt-${db.profile.currentWeightKg}`}
+                  onBlur={(e) => {
+                    const v = Number(e.target.value);
+                    if (e.target.value.trim() !== '' && Number.isFinite(v) && v >= 30 && v <= 300) {
+                      updateProfile({ currentWeightKg: v });
+                    }
+                  }}
                   className="w-full min-h-[40px] px-2.5 rounded-xl bg-[#F5F6F8] dark:bg-[#171B22] border border-[#E2E5EA] dark:border-[#262C36] font-mono-num font-bold text-[#111318] dark:text-white"
                 />
               </label>
@@ -303,8 +311,16 @@ export function AthletePerformanceDashboard() {
                 <input
                   type="number"
                   step="0.5"
-                  value={db.profile.targetWeightKg}
-                  onChange={(e) => updateProfile({ targetWeightKg: Math.max(30, Number(e.target.value) || 70) })}
+                  min={30}
+                  max={300}
+                  defaultValue={db.profile.targetWeightKg}
+                  key={`apd-twt-${db.profile.targetWeightKg}`}
+                  onBlur={(e) => {
+                    const v = Number(e.target.value);
+                    if (e.target.value.trim() !== '' && Number.isFinite(v) && v >= 30 && v <= 300) {
+                      updateProfile({ targetWeightKg: v });
+                    }
+                  }}
                   className="w-full min-h-[40px] px-2.5 rounded-xl bg-[#F5F6F8] dark:bg-[#171B22] border border-[#E2E5EA] dark:border-[#262C36] font-mono-num font-bold text-[#111318] dark:text-white"
                 />
               </label>
@@ -312,8 +328,16 @@ export function AthletePerformanceDashboard() {
                 Height (cm)
                 <input
                   type="number"
-                  value={db.profile.heightCm}
-                  onChange={(e) => updateProfile({ heightCm: Math.max(120, Number(e.target.value) || 170) })}
+                  min={100}
+                  max={250}
+                  defaultValue={db.profile.heightCm}
+                  key={`apd-ht-${db.profile.heightCm}`}
+                  onBlur={(e) => {
+                    const v = Number(e.target.value);
+                    if (e.target.value.trim() !== '' && Number.isFinite(v) && v >= 100 && v <= 250) {
+                      updateProfile({ heightCm: v });
+                    }
+                  }}
                   className="w-full min-h-[40px] px-2.5 rounded-xl bg-[#F5F6F8] dark:bg-[#171B22] border border-[#E2E5EA] dark:border-[#262C36] font-mono-num font-bold text-[#111318] dark:text-white"
                 />
               </label>

@@ -1,9 +1,11 @@
-import { AlertTriangle, CheckCircle2, ShieldCheck, Video, ArrowRightLeft } from 'lucide-react';
+import { Video, ArrowRightLeft } from 'lucide-react';
 import { Exercise } from '../../types/fitness';
 import { getExerciseById } from '../../data/exercises';
+import { useApp } from '../../context/AppContext';
 import { ModalSheet, MetaRow } from '../ui/Primitives';
 import { StickmanAnimator } from '../StickmanAnimator';
 import { IsolatedMuscleVisualizer } from './IsolatedMuscleVisualizer';
+import { BeginnerCoachingGuide } from '../BeginnerCoachingGuide';
 
 export function ExerciseKnowledgeModal({
   exercise,
@@ -24,6 +26,7 @@ export function ExerciseKnowledgeModal({
   prescribedReps?: string;
   prescribedRestSec?: number;
 }) {
+  const { db } = useApp();
   if (!exercise) return null;
   const alternatives = exercise.alternatives
     .map((id) => getExerciseById(id))
@@ -67,54 +70,12 @@ export function ExerciseKnowledgeModal({
         {/* Isolated Exercise Muscle Visualizer (auto-synced to selected exercise) */}
         <IsolatedMuscleVisualizer exercise={exercise} compact />
 
-        {/* Starting Position & Execution Steps */}
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <div className="rounded-xl bg-[#F5F6F8] dark:bg-[#171B22] border border-[#E2E5EA] dark:border-[#262C36] p-4 space-y-2">
-            <h4 className="text-sm font-bold text-[#111318] dark:text-white">Starting Position</h4>
-            <p className="text-[#5A6270] dark:text-[#C5CBD6] leading-relaxed">{exercise.startingPosition}</p>
-            <div className="pt-2 border-t border-[#E2E5EA] dark:border-[#262C36]">
-              <p className="font-semibold text-[#111318] dark:text-white">Breathing Cue</p>
-              <p className="text-[#5A6270] dark:text-[#C5CBD6] mt-0.5">{exercise.breathing}</p>
-            </div>
-          </div>
-
-          <div className="rounded-xl bg-[#F5F6F8] dark:bg-[#171B22] border border-[#E2E5EA] dark:border-[#262C36] p-4 space-y-2">
-            <h4 className="text-sm font-bold text-[#111318] dark:text-white flex items-center gap-1.5">
-              <CheckCircle2 className="w-4 h-4 text-emerald-500" /> Execution Steps
-            </h4>
-            <ol className="space-y-1.5 list-decimal list-inside text-[#5A6270] dark:text-[#C5CBD6] leading-relaxed">
-              {exercise.execution.map((step, i) => (
-                <li key={i}>{step}</li>
-              ))}
-            </ol>
-          </div>
-        </div>
-
-        {/* Common Mistakes & Safety Notes */}
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <div className="rounded-xl bg-amber-500/8 border border-amber-500/25 p-4 space-y-2">
-            <h4 className="text-sm font-bold text-amber-800 dark:text-amber-300 flex items-center gap-1.5">
-              <AlertTriangle className="w-4 h-4" /> Common Mistakes
-            </h4>
-            <ul className="space-y-1 list-disc list-inside text-amber-900/90 dark:text-amber-100/90 leading-relaxed">
-              {exercise.commonMistakes.map((m, i) => (
-                <li key={i}>{m}</li>
-              ))}
-            </ul>
-          </div>
-
-          <div className="rounded-xl bg-emerald-500/8 border border-emerald-500/25 p-4 space-y-2">
-            <h4 className="text-sm font-bold text-emerald-800 dark:text-emerald-300 flex items-center gap-1.5">
-              <ShieldCheck className="w-4 h-4" /> Safety & Form Notes
-            </h4>
-            <ul className="space-y-1 list-disc list-inside text-emerald-900/90 dark:text-emerald-100/90 leading-relaxed">
-              {exercise.safetyInstructions.map((s, i) => (
-                <li key={i}>{s}</li>
-              ))}
-              <li>Stop immediately if you feel sharp joint pain, numbness, or dizziness.</li>
-            </ul>
-          </div>
-        </div>
+        {/* Complete 10-Point Beginner Coaching Guide & Practice Mode */}
+        <BeginnerCoachingGuide
+          exercise={exercise}
+          beginnerMode={db.sopProgress.beginnerMode}
+          voiceEnabled={db.settings.voiceEnabled}
+        />
 
         {/* Alternatives */}
         {alternatives.length > 0 && (

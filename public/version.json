@@ -1,0 +1,15 @@
+{
+  "appName": "Body Garage 2.0",
+  "version": "2.1.0",
+  "androidVersionCode": 210,
+  "schemaVersion": 11,
+  "minSupportedSchemaVersion": 9,
+  "releasedAt": "2026-12-25T00:00:00.000Z",
+  "apkDownloadUrl": "",
+  "releaseNotes": [
+    "Unified Daily Routine Planner with pause, rearrange, custom items, and smart adaptation.",
+    "AI Smart Workout Planner with 7-day editable schedule and scientific 6-stage exercise ordering.",
+    "AI Workout Monitoring System with manual, motion-sensor, and opt-in on-device camera modes.",
+    "Shared version manifest, conflict-free offline sync engine, and in-app APK update checker."
+  ]
+}

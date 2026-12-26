@@ -1,6 +1,8 @@
 import { useMemo, useState } from 'react';
 import {
   AlarmClock,
+  ArrowDown,
+  ArrowUp,
   Bell,
   Calendar,
   CheckCircle2,
@@ -8,11 +10,15 @@ import {
   Clock,
   Download,
   Droplets,
+  PauseCircle,
   Play,
+  Plus,
   RefreshCw,
   Settings2,
   ShieldCheck,
   SkipForward,
+  Sparkles,
+  Trash2,
   Utensils,
   Volume2,
 } from 'lucide-react';
@@ -51,6 +57,10 @@ export function DailyRoutineAlarmHub({
     completeRoutineItem,
     rescheduleRoutineItem,
     updateRoutineItem,
+    addRoutineItem,
+    deleteRoutineItem,
+    swapRoutineItemOrder,
+    adaptDailyRoutineForReason,
     updateRoutinePreferences,
     regenerateDailyRoutine,
     triggerAlarmForItem,
@@ -60,6 +70,11 @@ export function DailyRoutineAlarmHub({
 
   const [view, setView] = useState<RoutineView>(initialView);
   const [notifState, setNotifState] = useState(() => getBrowserNotificationState());
+  const [showAddForm, setShowAddForm] = useState(false);
+  const [newTitle, setNewTitle] = useState('');
+  const [newTime, setNewTime] = useState('14:00');
+  const [newCategory, setNewCategory] = useState<RoutineCategory>('personal');
+  const [newDesc, setNewDesc] = useState('');
 
   const today = todayISO();
   const prefs = db.routineState.preferences;
@@ -185,6 +200,114 @@ export function DailyRoutineAlarmHub({
       {/* ================= 1. TODAY'S COMPLETE ROUTINE TIMELINE ================= */}
       {view === 'timeline' && (
         <div className="space-y-3">
+          {/* Smart Routine Adaptation Strip */}
+          <div className="rounded-2xl bg-white dark:bg-[#13161B] border border-[#E2E5EA] dark:border-[#222730] p-4 space-y-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="text-xs font-bold text-[#111318] dark:text-white flex items-center gap-1.5">
+                <Sparkles className="w-3.5 h-3.5 text-orange-500" />
+                Smart Routine Adaptation
+              </p>
+              <button
+                onClick={() => setShowAddForm((v) => !v)}
+                className="min-h-[34px] px-3 rounded-lg bg-[#F5F6F8] dark:bg-[#1A1F28] border border-[#E2E5EA] dark:border-[#262C36] text-[11px] font-bold flex items-center gap-1 hover:border-orange-500/50"
+              >
+                <Plus className="w-3.5 h-3.5 text-orange-500" />
+                {showAddForm ? 'Close' : 'Add Activity'}
+              </button>
+            </div>
+            <div className="flex flex-wrap gap-2 text-[11px]">
+              <button
+                onClick={() => adaptDailyRoutineForReason('fatigue_recovery')}
+                className="min-h-[34px] px-3 rounded-lg bg-amber-500/12 border border-amber-500/35 text-amber-800 dark:text-amber-200 font-semibold"
+              >
+                Feeling Fatigued · Recovery Day
+              </button>
+              <button
+                onClick={() => adaptDailyRoutineForReason('limited_time')}
+                className="min-h-[34px] px-3 rounded-lg bg-sky-500/12 border border-sky-500/35 text-sky-800 dark:text-sky-200 font-semibold"
+              >
+                Short Time · 30-Min Day
+              </button>
+              <button
+                onClick={() => adaptDailyRoutineForReason('missed_workout')}
+                className="min-h-[34px] px-3 rounded-lg bg-orange-600/12 border border-orange-500/35 text-orange-700 dark:text-orange-300 font-semibold"
+              >
+                Missed Workout · Reschedule
+              </button>
+              <button
+                onClick={() => adaptDailyRoutineForReason('goal_change')}
+                className="min-h-[34px] px-3 rounded-lg bg-emerald-500/12 border border-emerald-500/35 text-emerald-800 dark:text-emerald-200 font-semibold"
+              >
+                Sync From Profile &amp; Goals
+              </button>
+            </div>
+
+            {showAddForm && (
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  const cleanTitle = newTitle.trim();
+                  if (!cleanTitle) {
+                    toast('Enter a title for the custom routine activity', 'warning');
+                    return;
+                  }
+                  addRoutineItem({
+                    title: cleanTitle,
+                    description: newDesc.trim() || 'Custom scheduled activity.',
+                    timeHHMM: newTime,
+                    durationMin: 15,
+                    category: newCategory,
+                    enabled: true,
+                    alarmEnabled: true,
+                    repeatDays: [0, 1, 2, 3, 4, 5, 6],
+                    soundId: 'gentle_ping',
+                    actionTarget: 'none',
+                  });
+                  setNewTitle('');
+                  setNewDesc('');
+                  setShowAddForm(false);
+                }}
+                className="pt-2 border-t border-[#E2E5EA] dark:border-[#222730] grid grid-cols-1 sm:grid-cols-12 gap-2 text-xs"
+              >
+                <input
+                  type="text"
+                  value={newTitle}
+                  onChange={(e) => setNewTitle(e.target.value)}
+                  placeholder="Activity title (e.g. Evening Stretch)"
+                  className="sm:col-span-4 min-h-[38px] px-3 rounded-xl bg-[#F5F6F8] dark:bg-[#1A1F28] border border-[#E2E5EA] dark:border-[#262C36]"
+                />
+                <input
+                  type="time"
+                  value={newTime}
+                  onChange={(e) => setNewTime(e.target.value)}
+                  className="sm:col-span-2 min-h-[38px] px-2 rounded-xl bg-[#F5F6F8] dark:bg-[#1A1F28] border border-[#E2E5EA] dark:border-[#262C36] font-mono-num"
+                />
+                <select
+                  value={newCategory}
+                  onChange={(e) => setNewCategory(e.target.value as RoutineCategory)}
+                  className="sm:col-span-3 min-h-[38px] px-2 rounded-xl bg-[#F5F6F8] dark:bg-[#1A1F28] border border-[#E2E5EA] dark:border-[#262C36]"
+                >
+                  {(Object.keys(ROUTINE_CATEGORY_META) as RoutineCategory[]).map((cat) => (
+                    <option key={cat} value={cat}>{ROUTINE_CATEGORY_META[cat].label}</option>
+                  ))}
+                </select>
+                <button
+                  type="submit"
+                  className="sm:col-span-3 min-h-[38px] px-3 rounded-xl bg-orange-600 hover:bg-orange-500 text-white font-bold"
+                >
+                  Save Activity
+                </button>
+                <input
+                  type="text"
+                  value={newDesc}
+                  onChange={(e) => setNewDesc(e.target.value)}
+                  placeholder="Optional notes or instructions..."
+                  className="sm:col-span-12 min-h-[36px] px-3 rounded-xl bg-[#F5F6F8] dark:bg-[#1A1F28] border border-[#E2E5EA] dark:border-[#262C36]"
+                />
+              </form>
+            )}
+          </div>
+
           {/* Non-Shaming Daily Nutrition & Water Strip */}
           <div className="rounded-2xl bg-white dark:bg-[#13161B] border border-[#E2E5EA] dark:border-[#222730] p-4 flex flex-wrap items-center justify-between gap-3 text-xs">
             <div className="flex flex-wrap gap-4">
@@ -196,15 +319,18 @@ export function DailyRoutineAlarmHub({
             <p className="text-[11px] text-[#5A6270] dark:text-[#949BA6]">{summary.encouragement}</p>
           </div>
 
-          {sortedItems.map((item) => {
+          {sortedItems.map((item, idx) => {
             const st = statusForItem(item.id);
             const catMeta = ROUTINE_CATEGORY_META[item.category];
             const catOn = prefs.categoryEnabled[item.category];
+            const isPaused = !item.enabled;
             return (
               <div
                 key={item.id}
                 className={`rounded-2xl border p-4 transition-colors flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
-                  st === 'completed'
+                  isPaused
+                    ? 'bg-[#F5F6F8] dark:bg-[#101318] border-dashed border-[#D2D6DC] dark:border-[#2A303C] opacity-65'
+                    : st === 'completed'
                     ? 'bg-emerald-500/6 border-emerald-500/35'
                     : st === 'skipped'
                     ? 'bg-[#F5F6F8] dark:bg-[#101318] border-[#E2E5EA] dark:border-[#222730] opacity-70'
@@ -233,7 +359,12 @@ export function DailyRoutineAlarmHub({
                       <span className={`text-[10px] font-bold uppercase ${catMeta.color}`}>
                         {catMeta.label}
                       </span>
-                      {!catOn && (
+                      {isPaused && (
+                        <span className="text-[10px] font-bold uppercase text-amber-700 dark:text-amber-300">
+                          Paused
+                        </span>
+                      )}
+                      {!catOn && !isPaused && (
                         <span className="text-[10px] text-[#949BA6]">(category muted)</span>
                       )}
                     </div>
@@ -246,26 +377,57 @@ export function DailyRoutineAlarmHub({
                   </div>
                 </div>
 
-                <div className="flex flex-wrap items-center gap-2 shrink-0">
+                <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                  <div className="flex items-center gap-1">
+                    <button
+                      aria-label={`Move ${item.title} earlier`}
+                      disabled={idx === 0}
+                      onClick={() => swapRoutineItemOrder(item.id, 'up')}
+                      className="min-h-[34px] w-8 rounded-lg border border-[#E2E5EA] dark:border-[#262C36] flex items-center justify-center disabled:opacity-30"
+                    >
+                      <ArrowUp className="w-3.5 h-3.5" />
+                    </button>
+                    <button
+                      aria-label={`Move ${item.title} later`}
+                      disabled={idx === sortedItems.length - 1}
+                      onClick={() => swapRoutineItemOrder(item.id, 'down')}
+                      className="min-h-[34px] w-8 rounded-lg border border-[#E2E5EA] dark:border-[#262C36] flex items-center justify-center disabled:opacity-30"
+                    >
+                      <ArrowDown className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
                   <input
                     aria-label={`Time for ${item.title}`}
                     type="time"
                     value={item.timeHHMM}
                     onChange={(e) => rescheduleRoutineItem(item.id, e.target.value)}
-                    className="min-h-[36px] px-2 rounded-lg bg-[#F5F6F8] dark:bg-[#1A1F28] border border-[#E2E5EA] dark:border-[#262C36] text-[11px] font-mono-num"
+                    className="min-h-[34px] px-2 rounded-lg bg-[#F5F6F8] dark:bg-[#1A1F28] border border-[#E2E5EA] dark:border-[#262C36] text-[11px] font-mono-num"
                   />
-                  {item.category === 'hydration' && st !== 'completed' && (
+                  <button
+                    aria-label={isPaused ? `Resume ${item.title}` : `Pause ${item.title}`}
+                    title={isPaused ? 'Resume activity' : 'Pause / disable activity'}
+                    onClick={() => updateRoutineItem(item.id, { enabled: !item.enabled })}
+                    className={`min-h-[34px] px-2 rounded-lg border text-[11px] font-semibold flex items-center gap-1 ${
+                      isPaused
+                        ? 'border-emerald-500/40 text-emerald-700 dark:text-emerald-300'
+                        : 'border-[#E2E5EA] dark:border-[#262C36] text-[#5A6270] dark:text-[#949BA6]'
+                    }`}
+                  >
+                    <PauseCircle className="w-3.5 h-3.5" />
+                    {isPaused ? 'Resume' : 'Pause'}
+                  </button>
+                  {item.category === 'hydration' && st !== 'completed' && !isPaused && (
                     <button
                       onClick={() => handleQuickWater(item)}
-                      className="min-h-[36px] px-2.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-[11px] font-bold flex items-center gap-1"
+                      className="min-h-[34px] px-2.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-[11px] font-bold flex items-center gap-1"
                     >
                       <Droplets className="w-3 h-3" /> +{item.waterMlSuggestion || 250}ml
                     </button>
                   )}
-                  {item.category === 'workout' && onOpenWorkout && (
+                  {item.category === 'workout' && onOpenWorkout && !isPaused && (
                     <button
                       onClick={onOpenWorkout}
-                      className="min-h-[36px] px-3 rounded-lg bg-orange-600 hover:bg-orange-500 text-white text-[11px] font-bold flex items-center gap-1"
+                      className="min-h-[34px] px-3 rounded-lg bg-orange-600 hover:bg-orange-500 text-white text-[11px] font-bold flex items-center gap-1"
                     >
                       <Play className="w-3 h-3 fill-current" /> Workout
                     </button>
@@ -273,10 +435,19 @@ export function DailyRoutineAlarmHub({
                   <button
                     onClick={() => triggerAlarmForItem(item, true)}
                     title="Test alarm for this activity"
-                    className="min-h-[36px] px-2.5 rounded-lg border border-[#E2E5EA] dark:border-[#262C36] text-[11px] font-semibold flex items-center gap-1 hover:border-orange-500/50"
+                    className="min-h-[34px] px-2 rounded-lg border border-[#E2E5EA] dark:border-[#262C36] text-[11px] font-semibold flex items-center gap-1 hover:border-orange-500/50"
                   >
-                    <Volume2 className="w-3.5 h-3.5 text-orange-500" /> Test
+                    <Volume2 className="w-3.5 h-3.5 text-orange-500" />
                   </button>
+                  {item.id.startsWith('rt_custom_') && (
+                    <button
+                      aria-label={`Delete ${item.title}`}
+                      onClick={() => deleteRoutineItem(item.id)}
+                      className="min-h-[34px] w-8 rounded-lg border border-red-500/30 text-red-600 dark:text-red-400 flex items-center justify-center"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  )}
                 </div>
               </div>
             );

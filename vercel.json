@@ -6,15 +6,39 @@
     {
       "source": "/version.json",
       "headers": [
-        {
-          "key": "Cache-Control",
-          "value": "no-store, no-cache, must-revalidate, max-age=0"
-        },
-        {
-          "key": "Pragma",
-          "value": "no-cache"
-        }
+        { "key": "Cache-Control", "value": "no-store, no-cache, must-revalidate, max-age=0" },
+        { "key": "Pragma", "value": "no-cache" }
       ]
+    },
+    {
+      "source": "/",
+      "headers": [
+        { "key": "Cache-Control", "value": "no-store, no-cache, must-revalidate, max-age=0" }
+      ]
+    },
+    {
+      "source": "/index.html",
+      "headers": [
+        { "key": "Cache-Control", "value": "no-store, no-cache, must-revalidate, max-age=0" }
+      ]
+    },
+    {
+      "source": "/download",
+      "headers": [
+        { "key": "Cache-Control", "value": "no-store, no-cache, must-revalidate, max-age=0" }
+      ]
+    }
+  ],
+  "redirects": [
+    {
+      "source": "/apk",
+      "destination": "https://github.com/ab123170-max/Body-garage-2.0/releases/latest/download/BodyGarage-latest.apk",
+      "permanent": false
+    },
+    {
+      "source": "/download/latest",
+      "destination": "https://github.com/ab123170-max/Body-garage-2.0/releases/latest/download/BodyGarage-latest.apk",
+      "permanent": false
     }
   ],
   "rewrites": [

@@ -4,7 +4,6 @@ import {
   CloudOff,
   Database,
   Download,
-  ExternalLink,
   RefreshCw,
   RotateCcw,
   ShieldCheck,
@@ -32,6 +31,7 @@ export function SettingsModal() {
     db,
     showSettings,
     setShowSettings,
+    setShowDownloadPage,
     setShowOnboarding,
     updateSettings,
     replaceDatabase,
@@ -395,36 +395,22 @@ export function SettingsModal() {
             </button>
           </div>
 
-          {updateInfo?.updateAvailable && (
-            <div className="rounded-xl bg-orange-500/10 border border-orange-500/35 p-3 text-[11px] space-y-2">
-              <p className="font-semibold text-orange-700 dark:text-orange-300">
-                New release v{updateInfo.latestVersion} is available.
-                {!updateInfo.schemaCompatible && ' Please update before syncing newer data.'}
-              </p>
-              {updateInfo.releaseNotes.length > 0 && (
-                <ul className="list-disc pl-4 space-y-0.5 text-[#111318] dark:text-[#E2E5EA]">
-                  {updateInfo.releaseNotes.map((note, idx) => (
-                    <li key={idx}>{note}</li>
-                  ))}
-                </ul>
-              )}
-              {updateInfo.apkDownloadUrl ? (
-                <a
-                  href={updateInfo.apkDownloadUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex min-h-[38px] px-3.5 rounded-lg bg-orange-600 text-white font-semibold items-center gap-1.5 hover:bg-orange-500"
-                >
-                  <ExternalLink className="w-3.5 h-3.5" /> Update APK (keeps local data)
-                </a>
-              ) : (
-                <p className="text-[#5A6270] dark:text-[#949BA6]">
-                  Official APK download URL is not yet set in <span className="font-mono">/version.json</span>.
-                  Installing over the same app ID (<span className="font-mono">com.bodygarage.app</span>) preserves your saved data.
-                </p>
-              )}
-            </div>
-          )}
+          <button
+            onClick={() => {
+              setShowSettings(false);
+              setShowDownloadPage(true);
+            }}
+            className={`w-full min-h-[42px] px-3.5 rounded-xl text-xs font-bold flex items-center justify-center gap-2 transition-colors ${
+              updateInfo?.updateAvailable
+                ? 'bg-orange-600 hover:bg-orange-500 text-white'
+                : 'border border-[#E2E5EA] dark:border-[#262C36] text-[#111318] dark:text-white hover:border-orange-500/45'
+            }`}
+          >
+            <Download className="w-4 h-4" />
+            {updateInfo?.updateAvailable
+              ? `Update Now — v${updateInfo.latestVersion} (Verified APK)`
+              : 'Open Official Download & Updates Page'}
+          </button>
 
           {(!updateInfo || !updateInfo.updateAvailable) && (
             <div className="text-[11px] text-[#5A6270] dark:text-[#949BA6] space-y-1">
@@ -437,7 +423,8 @@ export function SettingsModal() {
                 ))}
               </ul>
               <p className="pt-1 text-[10px]">
-                Android upgrades sharing package ID <span className="font-mono">com.bodygarage.app</span> preserve local workouts, profiles, and logs.
+                All downloads use the exact same official latest release. Android upgrades sharing package ID{' '}
+                <span className="font-mono">com.bodygarage.app</span> preserve local workouts, profiles, and logs.
               </p>
             </div>
           )}

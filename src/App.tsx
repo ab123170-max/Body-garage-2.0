@@ -12,6 +12,7 @@ import { NutritionView } from './views/NutritionView';
 import { ProgressView } from './views/ProgressView';
 import { OnboardingModal } from './views/OnboardingModal';
 import { SettingsModal } from './views/SettingsModal';
+import { DownloadPageModal } from './views/DownloadPageModal';
 import { MentorPanel } from './components/MentorView';
 import { ModalSheet } from './components/ui/Primitives';
 import { ActiveAlarmOverlay } from './components/bodygarage/ActiveAlarmOverlay';
@@ -28,6 +29,7 @@ function MainRouter() {
       {activeTab === 'progress' && <ProgressView />}
       <OnboardingModal />
       <SettingsModal />
+      <DownloadPageModal />
       <ModalSheet
         open={showMentor}
         onClose={closeMentor}

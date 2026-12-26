@@ -1,22 +1,27 @@
-name: Build & Deploy Body Garage 2.0 (Web + Android APK)
+name: Build, Verify & Publish Official Body Garage Release
 
 on:
   push:
     branches:
       - main
   workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: write
 
 concurrency:
-  group: body-garage-release-${{ github.ref }}
+  group: body-garage-official-release-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
   verify-and-build-web:
-    name: Lint, Build Web & Optionally Deploy Vercel
+    name: Verify Release, Lint & Build Shared Web Bundle
     runs-on: ubuntu-latest
     outputs:
       app_version: ${{ steps.meta.outputs.version }}
       version_code: ${{ steps.meta.outputs.version_code }}
+      commit_sha: ${{ steps.meta.outputs.commit_sha }}
 
     steps:
       - name: Checkout repository
@@ -29,7 +34,10 @@ jobs:
           cache: 'npm'
 
       - name: Install dependencies
-        run: npm ci
+        run: npm install --legacy-peer-deps --no-audit --no-fund
+
+      - name: Verify centralized version & appId consistency
+        run: node scripts/sync-release-manifest.mjs --check
 
       - name: Type-check & lint
         run: npm run lint
@@ -39,9 +47,11 @@ jobs:
         run: |
           VERSION=$(node -p "require('./public/version.json').version")
           CODE=$(node -p "require('./public/version.json').androidVersionCode")
+          SHORT_SHA="${GITHUB_SHA::7}"
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
           echo "version_code=$CODE" >> "$GITHUB_OUTPUT"
-          echo "Building Body Garage v${VERSION} (code ${CODE})"
+          echo "commit_sha=$SHORT_SHA" >> "$GITHUB_OUTPUT"
+          echo "Official release pipeline: Body Garage v${VERSION} (code ${CODE}, commit ${SHORT_SHA})"
 
       - name: Build production web bundle (dist/)
         env:
@@ -49,34 +59,25 @@ jobs:
           VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
           VITE_SYNC_API_URL: ${{ secrets.VITE_SYNC_API_URL }}
           VITE_VERSION_CHECK_URL: ${{ vars.VITE_VERSION_CHECK_URL }}
-          VITE_APK_DOWNLOAD_URL: ${{ vars.VITE_APK_DOWNLOAD_URL }}
+          VITE_APK_DOWNLOAD_URL: https://github.com/${{ github.repository }}/releases/latest/download/BodyGarage-latest.apk
         run: npm run build
 
-      - name: Verify /version.json present in dist/
+      - name: Verify dist/version.json present
         run: test -f dist/version.json && cat dist/version.json
 
-      - name: Upload web dist artifact (shared with Android APK job)
+      - name: Upload verified web dist artifact
         uses: actions/upload-artifact@v4
         with:
           name: body-garage-web-dist
           path: dist
           retention-days: 14
 
-      - name: Deploy Web App to Vercel (when VERCEL_TOKEN is configured)
-        if: env.VERCEL_TOKEN != ''
-        env:
-          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
-          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
-          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
-        run: |
-          npx --yes vercel@latest pull --yes --environment=production --token="$VERCEL_TOKEN"
-          npx --yes vercel@latest build --prod --token="$VERCEL_TOKEN"
-          npx --yes vercel@latest deploy --prebuilt --prod --token="$VERCEL_TOKEN"
-
-  build-android-apk:
-    name: Build Synchronized Android APK (Capacitor)
+  build-verify-and-publish-apk:
+    name: Build, Verify & Publish Official Latest APK
     runs-on: ubuntu-latest
     needs: verify-and-build-web
+    outputs:
+      apk_sha256: ${{ steps.verify.outputs.sha256 }}
 
     steps:
       - name: Checkout repository
@@ -91,14 +92,18 @@ jobs:
       - name: Setup Java 21
         uses: actions/setup-java@v4
         with:
-          distribution: 'temurin'
+          distribution: temurin
           java-version: '21'
 
-      - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
+      - name: Configure Android SDK
+        run: |
+          echo "ANDROID_HOME=$ANDROID_HOME"
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+          echo "$ANDROID_HOME/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses
 
       - name: Install dependencies
-        run: npm ci
+        run: npm install --legacy-peer-deps --no-audit --no-fund
 
       - name: Download verified web dist/ artifact
         uses: actions/download-artifact@v4
@@ -106,34 +111,168 @@ jobs:
           name: body-garage-web-dist
           path: dist
 
-      - name: Install Capacitor CLI & Android platform
+      - name: Sync Capacitor Android project (preserving appId com.bodygarage.app)
         run: |
-          npm install --no-save @capacitor/core @capacitor/cli @capacitor/android
           if [ ! -d android ]; then
             npx cap add android
           fi
           npx cap sync android
 
-      - name: Inject matching versionName and versionCode into Android Gradle
+      - name: Inject matching versionName, versionCode & signing config
+        id: gradle_cfg
         env:
           APP_VERSION: ${{ needs.verify-and-build-web.outputs.app_version }}
           VERSION_CODE: ${{ needs.verify-and-build-web.outputs.version_code }}
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           GRADLE="android/app/build.gradle"
           test -f "$GRADLE"
+          grep -q 'com.bodygarage.app' "$GRADLE" || (echo "ERROR: appId must remain com.bodygarage.app" && exit 1)
           sed -i -E "s/versionCode [0-9]+/versionCode ${VERSION_CODE}/" "$GRADLE"
           sed -i -E "s/versionName \"[^\"]+\"/versionName \"${APP_VERSION}\"/" "$GRADLE"
-          grep -E "versionCode|versionName" "$GRADLE"
+          if [ -n "$ANDROID_KEYSTORE_BASE64" ] && [ -n "$ANDROID_KEYSTORE_PASSWORD" ] && [ -n "$ANDROID_KEY_ALIAS" ] && [ -n "$ANDROID_KEY_PASSWORD" ]; then
+            echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > android/app/release-keystore.jks
+            echo "signed=true" >> "$GITHUB_OUTPUT"
+            echo "Configured verified release signing keystore."
+          else
+            echo "signed=false" >> "$GITHUB_OUTPUT"
+            echo "Signing secrets not configured; building verifiable debug-signed APK preserving com.bodygarage.app."
+          fi
+          grep -E "applicationId|versionCode|versionName" "$GRADLE"
 
-      - name: Build Android APK (Debug)
+      - name: Build Android APK
         working-directory: android
+        env:
+          SIGNED: ${{ steps.gradle_cfg.outputs.signed }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           chmod +x gradlew
-          ./gradlew assembleDebug --no-daemon
+          if [ "$SIGNED" = "true" ]; then
+            ./gradlew assembleRelease --no-daemon \
+              -Pandroid.injected.signing.store.file="$(pwd)/app/release-keystore.jks" \
+              -Pandroid.injected.signing.store.password="$ANDROID_KEYSTORE_PASSWORD" \
+              -Pandroid.injected.signing.key.alias="$ANDROID_KEY_ALIAS" \
+              -Pandroid.injected.signing.key.password="$ANDROID_KEY_PASSWORD"
+          else
+            ./gradlew assembleDebug --no-daemon
+          fi
 
-      - name: Upload Android APK artifact
+      - name: Verify APK integrity, package ID & compute SHA-256
+        id: verify
+        env:
+          APP_VERSION: ${{ needs.verify-and-build-web.outputs.app_version }}
+          COMMIT_SHA: ${{ needs.verify-and-build-web.outputs.commit_sha }}
+          SIGNED: ${{ steps.gradle_cfg.outputs.signed }}
+        run: |
+          mkdir -p release-assets
+          if [ "$SIGNED" = "true" ]; then
+            RAW_APK="android/app/build/outputs/apk/release/app-release.apk"
+          else
+            RAW_APK="android/app/build/outputs/apk/debug/app-debug.apk"
+          fi
+          test -f "$RAW_APK"
+          SIZE=$(stat -c%s "$RAW_APK")
+          echo "APK size: $SIZE bytes"
+          if [ "$SIZE" -lt 500000 ]; then
+            echo "ERROR: APK unexpectedly small ($SIZE bytes); refusing to publish."
+            exit 1
+          fi
+          unzip -t "$RAW_APK" > /dev/null
+          echo "APK ZIP structure verified."
+
+          AAPT2=$(find "$ANDROID_HOME/build-tools" -name aapt2 2>/dev/null | sort -V | tail -n 1 || true)
+          if [ -n "$AAPT2" ]; then
+            BADGING=$("$AAPT2" dump badging "$RAW_APK" | head -n 5)
+            echo "$BADGING"
+            echo "$BADGING" | grep -q "name='com.bodygarage.app'" || (echo "ERROR: Package ID mismatch!" && exit 1)
+          fi
+
+          APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner 2>/dev/null | sort -V | tail -n 1 || true)
+          if [ -n "$APKSIGNER" ]; then
+            "$APKSIGNER" verify --print-certs "$RAW_APK" | head -n 10
+          fi
+
+          cp "$RAW_APK" release-assets/BodyGarage-latest.apk
+          cp "$RAW_APK" "release-assets/BodyGarage-v${APP_VERSION}.apk"
+          SHA=$(sha256sum release-assets/BodyGarage-latest.apk | awk '{print $1}')
+          echo "sha256=$SHA" >> "$GITHUB_OUTPUT"
+
+          node scripts/sync-release-manifest.mjs --write-apk-meta \
+            release-assets/BodyGarage-latest.apk \
+            "$SHA" \
+            "$COMMIT_SHA" \
+            "$SIGNED" \
+            release-assets
+          cat release-assets/latest-release.json
+
+      - name: Upload verified release assets artifact
         uses: actions/upload-artifact@v4
         with:
-          name: body-garage-v${{ needs.verify-and-build-web.outputs.app_version }}-apk
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+          name: body-garage-official-release-v${{ needs.verify-and-build-web.outputs.app_version }}
+          path: release-assets/
+          if-no-files-found: error
           retention-days: 30
+
+      - name: Publish Official GitHub Release (latest)
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ needs.verify-and-build-web.outputs.app_version }}
+          name: Body Garage v${{ needs.verify-and-build-web.outputs.app_version }} (Official Latest)
+          make_latest: "true"
+          draft: false
+          prerelease: false
+          generate_release_notes: true
+          body: |
+            ## Official Verified Body Garage Release — v${{ needs.verify-and-build-web.outputs.app_version }}
+
+            - **Canonical Download URL (Always Latest):** `https://github.com/${{ github.repository }}/releases/latest/download/BodyGarage-latest.apk`
+            - **Package ID:** `com.bodygarage.app` (installs directly over existing version — preserves all data!)
+            - **Build Commit:** `${{ needs.verify-and-build-web.outputs.commit_sha }}`
+            - **SHA-256:** `${{ steps.verify.outputs.sha256 }}`
+          files: |
+            release-assets/BodyGarage-latest.apk
+            release-assets/BodyGarage-v${{ needs.verify-and-build-web.outputs.app_version }}.apk
+            release-assets/BodyGarage-latest.apk.sha256
+            release-assets/latest-release.json
+
+      - name: Clean temporary keystore file
+        if: always()
+        run: rm -f android/app/release-keystore.jks
+
+  deploy-vercel-web:
+    name: Deploy Synchronized Web App to Vercel
+    runs-on: ubuntu-latest
+    needs: [verify-and-build-web, build-verify-and-publish-apk]
+    if: env.VERCEL_TOKEN != ''
+    env:
+      VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+      VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+      VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Download verified release metadata
+        uses: actions/download-artifact@v4
+        with:
+          name: body-garage-official-release-v${{ needs.verify-and-build-web.outputs.app_version }}
+          path: release-assets
+
+      - name: Embed latest-release.json into public/version.json before Vercel build
+        run: cp release-assets/latest-release.json public/version.json
+
+      - name: Deploy production web app to Vercel
+        run: |
+          npx --yes vercel@latest pull --yes --environment=production --token="$VERCEL_TOKEN"
+          npx --yes vercel@latest build --prod --token="$VERCEL_TOKEN"
+          npx --yes vercel@latest deploy --prebuilt --prod --token="$VERCEL_TOKEN"

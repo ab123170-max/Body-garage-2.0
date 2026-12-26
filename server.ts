@@ -2,6 +2,8 @@ import 'dotenv/config';
 import express, { Request, Response } from 'express';
 import path from 'path';
 import fs from 'fs';
+import { Readable } from 'stream';
+import type { ReadableStream as WebReadableStream } from 'stream/web';
 import { fileURLToPath } from 'url';
 import { GoogleGenAI } from '@google/genai';
 
@@ -410,6 +412,8 @@ async function startServer() {
         '/api/mentor/chat',
         '/api/mentor/videos',
         '/api/videos/search',
+        '/api/releases/latest',
+        '/api/releases/apk',
       ],
     });
   });
@@ -1290,6 +1294,221 @@ async function startServer() {
     }
   });
 
+  // =========================================================================
+  // CENTRALIZED OFFICIAL RELEASE SYSTEM (GitHub Releases + local manifest)
+  // =========================================================================
+  const OFFICIAL_GITHUB_REPO = process.env.GITHUB_RELEASE_REPO || 'ab123170-max/Body-garage-2.0';
+  const OFFICIAL_APK_ASSET = 'BodyGarage-latest.apk';
+  const OFFICIAL_RELEASE_PAGE = `https://github.com/${OFFICIAL_GITHUB_REPO}/releases/latest`;
+  const OFFICIAL_APK_URL = `https://github.com/${OFFICIAL_GITHUB_REPO}/releases/latest/download/${OFFICIAL_APK_ASSET}`;
+  const ALLOWED_APK_HOSTS = new Set([
+    'github.com',
+    'objects.githubusercontent.com',
+    'release-assets.githubusercontent.com',
+  ]);
+  const RELEASE_CACHE_TTL_MS = 60_000;
+  let releaseCache: { expiresAt: number; payload: Record<string, unknown> } | null = null;
+
+  function readLocalManifest(): Record<string, unknown> {
+    const candidates = [
+      path.resolve(__dirname, 'public/version.json'),
+      path.resolve(__dirname, 'dist/version.json'),
+    ];
+    for (const file of candidates) {
+      if (fs.existsSync(file)) {
+        try {
+          return JSON.parse(fs.readFileSync(file, 'utf8')) as Record<string, unknown>;
+        } catch {
+          // try next candidate
+        }
+      }
+    }
+    return {
+      appName: 'Body Garage 2.0',
+      appId: 'com.bodygarage.app',
+      version: '2.1.0',
+      androidVersionCode: 210,
+      schemaVersion: 11,
+      releasedAt: new Date().toISOString(),
+      apkDownloadUrl: OFFICIAL_APK_URL,
+      releasePageUrl: OFFICIAL_RELEASE_PAGE,
+      verified: false,
+      releaseNotes: [],
+    };
+  }
+
+  function isAllowedReleaseUrl(rawUrl: string): boolean {
+    try {
+      const u = new URL(rawUrl);
+      return u.protocol === 'https:' && ALLOWED_APK_HOSTS.has(u.hostname.toLowerCase());
+    } catch {
+      return false;
+    }
+  }
+
+  async function resolveLatestReleasePayload(): Promise<Record<string, unknown>> {
+    if (releaseCache && releaseCache.expiresAt > Date.now()) {
+      return releaseCache.payload;
+    }
+
+    const localManifest = readLocalManifest();
+    const ghHeaders: Record<string, string> = {
+      Accept: 'application/vnd.github+json',
+      'User-Agent': 'body-garage-release-sync',
+    };
+    const ghToken = process.env.GITHUB_TOKEN?.trim();
+    if (ghToken) {
+      ghHeaders.Authorization = `Bearer ${ghToken}`;
+    }
+
+    try {
+      const apiUrl = `https://api.github.com/repos/${OFFICIAL_GITHUB_REPO}/releases/latest`;
+      const ghRes = await fetch(apiUrl, { headers: ghHeaders, signal: AbortSignal.timeout(6000) });
+      if (ghRes.ok) {
+        const rel = (await ghRes.json()) as {
+          draft?: boolean;
+          prerelease?: boolean;
+          tag_name?: string;
+          published_at?: string;
+          html_url?: string;
+          body?: string;
+          assets?: { name?: string; browser_download_url?: string; size?: number }[];
+        };
+
+        if (!rel.draft && !rel.prerelease && Array.isArray(rel.assets)) {
+          const apkAsset =
+            rel.assets.find((a) => a.name === OFFICIAL_APK_ASSET) ||
+            rel.assets.find((a) => typeof a.name === 'string' && a.name.endsWith('.apk'));
+          const metaAsset = rel.assets.find((a) => a.name === 'latest-release.json');
+          const shaAsset = rel.assets.find((a) => a.name === `${OFFICIAL_APK_ASSET}.sha256`);
+
+          let remoteMeta: Record<string, unknown> | null = null;
+          if (metaAsset?.browser_download_url && isAllowedReleaseUrl(metaAsset.browser_download_url)) {
+            const metaRes = await fetch(metaAsset.browser_download_url, {
+              signal: AbortSignal.timeout(5000),
+            }).catch(() => null);
+            if (metaRes?.ok) {
+              remoteMeta = (await metaRes.json().catch(() => null)) as Record<string, unknown> | null;
+            }
+          }
+
+          let sha256 = typeof remoteMeta?.apkSha256 === 'string' ? remoteMeta.apkSha256 : '';
+          if (!sha256 && shaAsset?.browser_download_url && isAllowedReleaseUrl(shaAsset.browser_download_url)) {
+            const shaRes = await fetch(shaAsset.browser_download_url, {
+              signal: AbortSignal.timeout(5000),
+            }).catch(() => null);
+            if (shaRes?.ok) {
+              const shaText = (await shaRes.text()).trim();
+              const match = shaText.match(/\b([a-fA-F0-9]{64})\b/);
+              if (match) sha256 = match[1].toLowerCase();
+            }
+          }
+
+          const cleanTag = String(rel.tag_name || '').replace(/^v/i, '').trim();
+          const apkUrl =
+            apkAsset?.browser_download_url && isAllowedReleaseUrl(apkAsset.browser_download_url)
+              ? apkAsset.browser_download_url
+              : OFFICIAL_APK_URL;
+
+          const notesFromMeta = Array.isArray(remoteMeta?.releaseNotes) ? remoteMeta!.releaseNotes : null;
+          const payload: Record<string, unknown> = {
+            ...localManifest,
+            ...(remoteMeta || {}),
+            appId: 'com.bodygarage.app',
+            version: typeof remoteMeta?.version === 'string' ? remoteMeta.version : cleanTag || localManifest.version,
+            releasedAt:
+              (typeof remoteMeta?.releasedAt === 'string' && remoteMeta.releasedAt) ||
+              rel.published_at ||
+              localManifest.releasedAt,
+            apkAssetName: apkAsset?.name || OFFICIAL_APK_ASSET,
+            apkDownloadUrl: apkUrl,
+            apkChecksumUrl: `${OFFICIAL_APK_URL}.sha256`,
+            releasePageUrl: rel.html_url || OFFICIAL_RELEASE_PAGE,
+            apkSha256: sha256,
+            apkSizeBytes: Number(apkAsset?.size || remoteMeta?.apkSizeBytes || 0),
+            verified: Boolean(apkAsset),
+            source: 'github_release',
+            releaseNotes: notesFromMeta || localManifest.releaseNotes || [],
+          };
+
+          releaseCache = { expiresAt: Date.now() + RELEASE_CACHE_TTL_MS, payload };
+          return payload;
+        }
+      }
+    } catch {
+      // Fall through cleanly to local manifest without inventing fake release data
+    }
+
+    const fallbackPayload: Record<string, unknown> = {
+      ...localManifest,
+      appId: 'com.bodygarage.app',
+      apkDownloadUrl: OFFICIAL_APK_URL,
+      apkChecksumUrl: `${OFFICIAL_APK_URL}.sha256`,
+      releasePageUrl: OFFICIAL_RELEASE_PAGE,
+      source: 'local_manifest',
+      verified: Boolean(localManifest.verified && localManifest.apkSha256),
+    };
+    releaseCache = { expiresAt: Date.now() + 30_000, payload: fallbackPayload };
+    return fallbackPayload;
+  }
+
+  app.get('/api/releases/latest', async (_req: Request, res: Response) => {
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0');
+    res.setHeader('Pragma', 'no-cache');
+    const payload = await resolveLatestReleasePayload();
+    res.json(payload);
+  });
+
+  app.get('/api/releases/apk', async (_req: Request, res: Response) => {
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0');
+    const payload = await resolveLatestReleasePayload();
+    const apkUrl = typeof payload.apkDownloadUrl === 'string' ? payload.apkDownloadUrl : '';
+
+    if (!payload.verified || !apkUrl || !isAllowedReleaseUrl(apkUrl)) {
+      res.status(404).json({
+        error: 'No verified APK release is published yet on GitHub Releases. Run the official release workflow first.',
+        releasePageUrl: OFFICIAL_RELEASE_PAGE,
+      });
+      return;
+    }
+
+    try {
+      const upstream = await fetch(apkUrl, {
+        redirect: 'follow',
+        headers: { 'User-Agent': 'body-garage-apk-updater' },
+        signal: AbortSignal.timeout(45_000),
+      });
+
+      if (!upstream.ok || !upstream.body) {
+        res.status(502).json({
+          error: `Unable to fetch verified APK from GitHub Releases (HTTP ${upstream.status}).`,
+        });
+        return;
+      }
+
+      if (upstream.url && !isAllowedReleaseUrl(upstream.url)) {
+        res.status(403).json({
+          error: 'Blocked unexpected redirect outside official GitHub release hosts.',
+        });
+        return;
+      }
+
+      const contentLen = upstream.headers.get('content-length');
+      res.setHeader('Content-Type', 'application/vnd.android.package-archive');
+      res.setHeader('Content-Disposition', `attachment; filename="${OFFICIAL_APK_ASSET}"`);
+      if (contentLen) res.setHeader('Content-Length', contentLen);
+      if (typeof payload.apkSha256 === 'string' && payload.apkSha256) {
+        res.setHeader('X-BodyGarage-SHA256', payload.apkSha256);
+      }
+
+      Readable.fromWeb(upstream.body as unknown as WebReadableStream).pipe(res);
+    } catch {
+      res.status(502).json({
+        error: 'Failed to stream the verified APK from GitHub Releases. Please try again.',
+      });
+    }
+  });
+
   // Explicit JSON 404 for unknown API routes (never return SPA HTML)
   app.all('/api/*', (_req: Request, res: Response) => {
     res.status(404).json({ error: 'API endpoint not found.', code: 'NOT_FOUND' });
@@ -1306,8 +1525,21 @@ async function startServer() {
   } else {
     const distPath = path.resolve(__dirname, 'dist');
     if (fs.existsSync(distPath)) {
-      app.use(express.static(distPath));
+      app.use(
+        express.static(distPath, {
+          setHeaders(res, filePath) {
+            if (filePath.endsWith('index.html') || filePath.endsWith('version.json')) {
+              res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0');
+              res.setHeader('Pragma', 'no-cache');
+            } else if (filePath.includes(`${path.sep}assets${path.sep}`)) {
+              res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+            }
+          },
+        })
+      );
       app.get('*', (_req: Request, res: Response) => {
+        res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0');
+        res.setHeader('Pragma', 'no-cache');
         res.sendFile(path.join(distPath, 'index.html'));
       });
     }

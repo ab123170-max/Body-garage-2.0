@@ -34,6 +34,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     activeTab,
     setActiveTab,
     setShowSettings,
+    setShowDownloadPage,
     setShowOnboarding,
     openMentor,
     updateSettings,
@@ -143,9 +144,22 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             </button>
           </div>
           <button
+            onClick={() => setShowDownloadPage(true)}
+            className="w-full min-h-[36px] px-3 rounded-xl border border-[#E2E5EA] dark:border-[#262C36] text-[11px] font-semibold flex items-center justify-between gap-2 text-[#111318] dark:text-[#E5E9F0] hover:border-orange-500/45 hover:text-orange-600 dark:hover:text-orange-400 transition-colors"
+            title="Open official latest APK download and updates page"
+          >
+            <span className="flex items-center gap-1.5 min-w-0 truncate">
+              <Download className="w-3.5 h-3.5 shrink-0 text-orange-500" />
+              <span className="truncate">Official APK / Updates</span>
+            </span>
+            {updateInfo?.updateAvailable && (
+              <span className="w-2 h-2 rounded-full bg-orange-500 shrink-0" aria-label="Update available" />
+            )}
+          </button>
+          <button
             onClick={() => setShowSettings(true)}
             className="w-full min-h-[36px] px-3 rounded-xl border border-[#E2E5EA] dark:border-[#262C36] text-[11px] font-semibold flex items-center justify-between gap-2 text-[#5A6270] dark:text-[#949BA6] hover:bg-slate-100 dark:hover:bg-[#171B22] transition-colors"
-            title="View sync status, version, and APK updates"
+            title="View sync status, version, and settings"
           >
             <span className="flex items-center gap-1.5 min-w-0 truncate">
               {syncMeta.isOnline ? (
@@ -225,13 +239,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <div className="mx-4 mt-4 lg:mx-8 p-3 rounded-xl bg-orange-500/12 border border-orange-500/35 text-xs flex flex-wrap items-center justify-between gap-2">
             <span className="flex items-center gap-2 font-semibold text-orange-700 dark:text-orange-300">
               <Download className="w-4 h-4 shrink-0" />
-              Body Garage v{updateInfo.latestVersion} is available. Review release notes and update options in Settings.
+              Body Garage v{updateInfo.latestVersion} is available — verified update keeps all your data safe.
             </span>
             <button
-              onClick={() => setShowSettings(true)}
-              className="px-3 py-1.5 rounded-lg bg-orange-600 text-white text-[11px] font-semibold hover:bg-orange-500"
+              onClick={() => setShowDownloadPage(true)}
+              className="min-h-[34px] px-3.5 py-1.5 rounded-lg bg-orange-600 text-white text-[11px] font-bold hover:bg-orange-500"
             >
-              Open Update Details
+              Update Now
             </button>
           </div>
         )}

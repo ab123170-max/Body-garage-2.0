@@ -126,6 +126,8 @@ interface AppContextValue {
   setActiveTab: (tab: NavTab) => void;
   showSettings: boolean;
   setShowSettings: (open: boolean) => void;
+  showDownloadPage: boolean;
+  setShowDownloadPage: (open: boolean) => void;
   showOnboarding: boolean;
   setShowOnboarding: (open: boolean) => void;
   showMentor: boolean;
@@ -264,6 +266,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [db, setDb] = useState<DatabaseState>(() => loadDatabase());
   const [activeTab, setActiveTab] = useState<NavTab>('home');
   const [showSettings, setShowSettings] = useState(false);
+  const [showDownloadPage, setShowDownloadPage] = useState(() => {
+    if (typeof window === 'undefined') return false;
+    return window.location.pathname === '/download' || window.location.pathname === '/download/';
+  });
   const [showOnboarding, setShowOnboarding] = useState(false);
   const autoLaunchCheckedRef = React.useRef(false);
   const [showMentor, setShowMentor] = useState(false);
@@ -2166,11 +2172,22 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     };
   }, [cloudConfigured, triggerManualSync]);
 
-  // Perform a single quiet update manifest check on mount when online
+  // Check for official latest release on mount and when returning to the app after >15 minutes
+  const lastUpdateCheckRef = React.useRef<number>(0);
   useEffect(() => {
-    if (typeof navigator !== 'undefined' && navigator.onLine) {
+    const maybeCheck = () => {
+      if (typeof navigator === 'undefined' || !navigator.onLine) return;
+      const now = Date.now();
+      if (now - lastUpdateCheckRef.current < 15 * 60 * 1000) return;
+      lastUpdateCheckRef.current = now;
       void checkForUpdatesNow();
-    }
+    };
+    maybeCheck();
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') maybeCheck();
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => document.removeEventListener('visibilitychange', onVisible);
   }, [checkForUpdatesNow]);
 
   const syncMeta: SyncMetadataState = useMemo(
@@ -2196,6 +2213,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setActiveTab,
     showSettings,
     setShowSettings,
+    showDownloadPage,
+    setShowDownloadPage,
     showOnboarding,
     setShowOnboarding,
     showMentor,

@@ -416,6 +416,7 @@ async function startServer() {
         '/api/releases/latest',
         '/api/releases/apk',
         '/api/motivation/generate',
+        '/api/transformation/analyze',
       ],
     });
   });
@@ -1784,6 +1785,155 @@ async function startServer() {
         poem: String(parsed.poem || '').slice(0, 420),
         coachMessage: String(parsed.coachMessage || '').slice(0, 480),
         todayChallenge: String(parsed.todayChallenge || '').slice(0, 220),
+      });
+    } catch (err) {
+      handleApiError(res, err);
+    }
+  });
+
+  // AI Automatic Body Transformation Planner Verification, Weekly Review & Safe Adjustments
+  app.post('/api/transformation/analyze', async (req: Request, res: Response) => {
+    if (!checkRateLimit(req, res)) return;
+    if (!process.env.GEMINI_API_KEY) {
+      res.status(503).json({
+        error: 'Gemini API key is not configured yet. Using offline local transformation analysis.',
+        code: 'KEY_MISSING',
+      });
+      return;
+    }
+
+    const body = (req.body || {}) as {
+      mode?: unknown;
+      assessment?: Record<string, unknown>;
+      calculations?: Record<string, unknown>;
+      weeklyMetrics?: Record<string, unknown>;
+      healthLimitations?: unknown;
+    };
+
+    const mode =
+      body.mode === 'verify' || body.mode === 'weekly_review' || body.mode === 'adjust_plan'
+        ? body.mode
+        : 'weekly_review';
+
+    const assessment = body.assessment && typeof body.assessment === 'object' ? body.assessment : {};
+    const calc = body.calculations && typeof body.calculations === 'object' ? body.calculations : {};
+    const metrics = body.weeklyMetrics && typeof body.weeklyMetrics === 'object' ? body.weeklyMetrics : {};
+
+    const gender = String(assessment.gender || 'other');
+    const safeFloor = gender === 'male' ? 1500 : gender === 'female' ? 1200 : 1350;
+    const rawDailyCal = Number(calc.dailyCalorieTarget) || safeFloor;
+    const clampedTargetCal = Math.max(safeFloor, Math.round(rawDailyCal));
+    const currentW = Number(assessment.currentWeightKg) || 0;
+    const targetW = Number(assessment.targetWeightKg) || 0;
+    const weightChangeKg = metrics.weightChangeKg === null || metrics.weightChangeKg === undefined ? null : Number(metrics.weightChangeKg);
+    const isTempStall =
+      currentW > targetW &&
+      weightChangeKg !== null &&
+      Number.isFinite(weightChangeKg) &&
+      weightChangeKg >= -0.15 &&
+      weightChangeKg <= 0.2;
+
+    try {
+      const prompt = [
+        `Mode: ${mode}`,
+        `Assessment (local device data): ${JSON.stringify(assessment).slice(0, 1200)}`,
+        `Calculations (safe floor ${safeFloor} kcal/day): ${JSON.stringify({ ...calc, dailyCalorieTarget: clampedTargetCal }).slice(0, 1000)}`,
+        `Weekly Recorded Metrics: ${JSON.stringify(metrics).slice(0, 1200)}`,
+        '',
+        mode === 'verify'
+          ? 'Perform a safety check ("Is This Plan Right for Me?") reviewing calorie deficit safety, workout suitability, nutrition adequacy (including affordable Nepali staples like dal, bhat, tarkari, soya chunks/bhatmas, chana, rajma, roti), recovery, timeline realism, and sustainability. Output rating GREEN, YELLOW, or RED.'
+          : 'Analyze the last 7 days honestly and answer all 5 questions: (1) Is the plan working? (2) Is weight loss too slow/fast? (3) Does calorie target need adjustment? (4) Does workout intensity need adjustment? (5) Is recovery sufficient?',
+        'STRICT SAFETY RULES:',
+        `- NEVER recommend daily calories below ${safeFloor} kcal/day or extreme crash deficits.`,
+        '- NEVER cut calories solely because of a temporary 1-week weight stall — evaluate water fluctuations, sodium, adherence, sleep, and logging accuracy first.',
+        '- NEVER tell the user to restart their entire program after a missed workout; shift the schedule smoothly.',
+        '- NEVER promise or guarantee exact completion dates — always frame timelines as estimates.',
+        '- NEVER fabricate missing weigh-ins, food logs, or fake progress.',
+      ].join('\n');
+
+      const interaction = await callWithRetry(() =>
+        ai.interactions.create({
+          model: MODEL_NAME,
+          input: prompt,
+          system_instruction:
+            'You are the Body Garage Automatic Body Transformation Coach. Respond strictly with valid JSON matching the requested schema. Evidence-based, compassionate, safety-first, zero guilt, zero medical diagnosis.',
+          generation_config: { thinking_level: 'low' },
+          response_format: {
+            type: 'text',
+            mime_type: 'application/json',
+            schema: {
+              type: 'object',
+              properties: {
+                rating: { type: 'string', enum: ['GREEN', 'YELLOW', 'RED'] },
+                headline: { type: 'string' },
+                summary: { type: 'string' },
+                reasons: { type: 'array', items: { type: 'string' } },
+                answers: {
+                  type: 'array',
+                  items: {
+                    type: 'object',
+                    properties: {
+                      question: { type: 'string' },
+                      answer: { type: 'string' },
+                      status: { type: 'string', enum: ['good', 'watch', 'action'] },
+                    },
+                    required: ['question', 'answer', 'status'],
+                  },
+                },
+                recommendedCaloriesKcal: { type: 'integer' },
+                nepaliMealTip: { type: 'string' },
+                safetyNote: { type: 'string' },
+              },
+              required: ['rating', 'headline', 'summary', 'reasons', 'answers', 'recommendedCaloriesKcal', 'safetyNote'],
+            },
+          },
+          store: false,
+        })
+      );
+
+      const parsed = safeParseJson<{
+        rating: 'GREEN' | 'YELLOW' | 'RED';
+        headline: string;
+        summary: string;
+        reasons: string[];
+        answers: { question: string; answer: string; status: 'good' | 'watch' | 'action' }[];
+        recommendedCaloriesKcal: number;
+        nepaliMealTip?: string;
+        safetyNote: string;
+      }>(interaction.output_text);
+
+      if (!parsed || !parsed.summary) {
+        res.status(502).json({ error: 'Unexpected transformation analysis format.', code: 'INVALID_JSON' });
+        return;
+      }
+
+      // Server-side safety enforcement: never return unsafe calorie floor or auto-cut on a temporary stall
+      let safeRecommendedCalories = Math.max(safeFloor, Math.min(4500, Math.round(Number(parsed.recommendedCaloriesKcal) || clampedTargetCal)));
+      if (isTempStall && safeRecommendedCalories < clampedTargetCal) {
+        safeRecommendedCalories = clampedTargetCal;
+      }
+
+      const safeRating =
+        parsed.rating === 'RED' || parsed.rating === 'YELLOW' || parsed.rating === 'GREEN' ? parsed.rating : 'YELLOW';
+
+      res.json({
+        model: MODEL_NAME,
+        generatedAt: new Date().toISOString(),
+        mode,
+        rating: safeRating,
+        headline: String(parsed.headline || 'AI Transformation Review').slice(0, 120),
+        summary: String(parsed.summary || '').slice(0, 700),
+        reasons: Array.isArray(parsed.reasons) ? parsed.reasons.slice(0, 6).map((r) => String(r).slice(0, 240)) : [],
+        answers: Array.isArray(parsed.answers)
+          ? parsed.answers.slice(0, 5).map((a) => ({
+              question: String(a.question || '').slice(0, 100),
+              answer: String(a.answer || '').slice(0, 320),
+              status: a.status === 'good' || a.status === 'action' ? a.status : 'watch',
+            }))
+          : [],
+        recommendedCaloriesKcal: safeRecommendedCalories,
+        nepaliMealTip: typeof parsed.nepaliMealTip === 'string' ? parsed.nepaliMealTip.slice(0, 260) : '',
+        safetyNote: String(parsed.safetyNote || 'Timelines are estimates, not guarantees. Adjust gently with real progress.').slice(0, 280),
       });
     } catch (err) {
       handleApiError(res, err);

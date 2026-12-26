@@ -1,6 +1,32 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { Pause, Play, RotateCcw } from 'lucide-react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  AlertTriangle,
+  BookOpen,
+  Camera,
+  CheckCircle2,
+  Pause,
+  Play,
+  RotateCcw,
+  Timer,
+  Volume2,
+  VolumeX,
+  Wind,
+} from 'lucide-react';
 import { AnimationArchetype, Exercise } from '../types/fitness';
+import { getExerciseById } from '../data/exercises';
+import {
+  CameraAngle,
+  getStickmanEducationProfile,
+  RepPhaseKey,
+  speakCoachingCue,
+  stopCoachingVoice,
+} from '../engines/stickmanEducationEngine';
+import {
+  applyCameraPerspective,
+  applyMistakeDistortion,
+  computeJointAngleDeg,
+  EnhancedPose,
+} from '../engines/stickmanPoseEngine';
 
 interface Pt {
   x: number;
@@ -1292,6 +1318,7 @@ export interface StickmanDemoProps {
   label: string;
   primaryMuscle: string;
   tempo: string;
+  exercise?: Exercise;
   isIsometric?: boolean;
   compact?: boolean;
   autoPlay?: boolean;
@@ -1301,6 +1328,247 @@ export interface StickmanDemoProps {
   externalCycleLabel?: string;
   externalTempoLabel?: string;
   initialSpeed?: number;
+  targetReps?: number;
+  defaultRestSec?: number;
+}
+
+function StickmanFigureSvg({
+  pose,
+  label,
+  phase,
+  variant = 'correct',
+  errorMarker,
+  errorLabel,
+  showMuscles = true,
+  showAngles = true,
+  compact = false,
+}: {
+  pose: EnhancedPose;
+  label: string;
+  phase: number;
+  variant?: 'correct' | 'mistake';
+  errorMarker?: { x: number; y: number };
+  errorLabel?: string;
+  showMuscles?: boolean;
+  showAngles?: boolean;
+  compact?: boolean;
+}) {
+  const isMistake = variant === 'mistake';
+  const strokeMain = isMistake ? '#EF4444' : 'currentColor';
+  const gY = pose.groundY || 178;
+  const angleDeg =
+    showAngles && pose.jointAngleReadout
+      ? computeJointAngleDeg(
+          pose.jointAngleReadout.vertex,
+          pose.jointAngleReadout.a,
+          pose.jointAngleReadout.b
+        )
+      : null;
+
+  const joints = [
+    pose.lShoulder,
+    pose.rShoulder,
+    pose.lElbow,
+    pose.rElbow,
+    pose.pelvis,
+    pose.lKnee,
+    pose.rKnee,
+  ];
+
+  return (
+    <svg
+      viewBox="0 0 240 200"
+      className={`w-full h-full ${compact ? 'max-w-[260px]' : 'max-w-[340px]'} select-none`}
+      aria-label={`Animated ${isMistake ? 'common mistake' : 'proper form'} demonstration for ${label}`}
+    >
+      {/* Subtle training grid lines for biomechanical depth */}
+      <line x1="28" y1={gY} x2="212" y2={gY} stroke="currentColor" strokeOpacity="0.22" strokeWidth="2.2" strokeLinecap="round" />
+      <line x1="120" y1="18" x2="120" y2={gY} stroke="currentColor" strokeOpacity="0.06" strokeWidth="1" strokeDasharray="3 5" />
+
+      {/* Floor mat */}
+      {pose.floorMat && (
+        <line x1={pose.floorMat.x1} y1={gY - 1} x2={pose.floorMat.x2} y2={gY - 1} stroke={isMistake ? '#EF4444' : '#F97316'} strokeOpacity="0.34" strokeWidth="4.5" strokeLinecap="round" />
+      )}
+
+      {/* Wall */}
+      {pose.wallX && (
+        <g>
+          <line x1={pose.wallX} y1="24" x2={pose.wallX} y2={gY} stroke="#64748B" strokeWidth="5" strokeLinecap="round" />
+          <line x1={pose.wallX + 6} y1="28" x2={pose.wallX + 6} y2={gY} stroke="#64748B" strokeOpacity="0.25" strokeWidth="2" strokeDasharray="4 4" />
+        </g>
+      )}
+
+      {/* Chair */}
+      {pose.chair && (
+        <g stroke="#64748B" strokeWidth="4" strokeLinecap="round">
+          <line x1={pose.chair.x} y1={pose.chair.y - 44} x2={pose.chair.x} y2={gY} />
+          <line x1={pose.chair.x} y1={pose.chair.y} x2={pose.chair.x + pose.chair.w} y2={pose.chair.y} />
+          <line x1={pose.chair.x + pose.chair.w - 2} y1={pose.chair.y} x2={pose.chair.x + pose.chair.w - 2} y2={gY} />
+        </g>
+      )}
+
+      {/* Bench */}
+      {pose.bench && (
+        <g stroke="#64748B" strokeWidth="5" strokeLinecap="round">
+          <line x1={pose.bench.x1} y1={pose.bench.y1} x2={pose.bench.x2} y2={pose.bench.y2} />
+          <line x1={pose.bench.x1 + 10} y1={pose.bench.y1 + 2} x2={pose.bench.x1 + 10} y2={gY} strokeWidth="3" strokeOpacity="0.55" />
+          <line x1={pose.bench.x2 - 12} y1={pose.bench.y2 + 2} x2={pose.bench.x2 - 12} y2={gY} strokeWidth="3" strokeOpacity="0.55" />
+        </g>
+      )}
+
+      {/* Pull-up / Dip bar */}
+      {pose.pullBar && (
+        <line x1={pose.pullBar.x1} y1={pose.pullBar.y1} x2={pose.pullBar.x2} y2={pose.pullBar.y2} stroke="#F97316" strokeOpacity="0.85" strokeWidth="4.2" strokeLinecap="round" />
+      )}
+
+      {/* Assistance resistance band */}
+      {pose.band && (
+        <line x1={pose.band[0].x} y1={pose.band[0].y} x2={pose.band[1].x} y2={pose.band[1].y} stroke="#10B981" strokeWidth="3" strokeDasharray="5 3" strokeLinecap="round" />
+      )}
+
+      {/* Neutral body alignment line */}
+      {pose.alignmentLine && (
+        <line
+          x1={pose.alignmentLine[0].x}
+          y1={pose.alignmentLine[0].y}
+          x2={pose.alignmentLine[1].x}
+          y2={pose.alignmentLine[1].y}
+          stroke={isMistake ? '#EF4444' : '#10B981'}
+          strokeOpacity="0.55"
+          strokeWidth="1.6"
+          strokeDasharray="4 4"
+        />
+      )}
+
+      {/* Spine line (back camera view or lumbar round mistake) */}
+      {pose.spineLine && (
+        <line
+          x1={pose.spineLine[0].x}
+          y1={pose.spineLine[0].y}
+          x2={pose.spineLine[1].x}
+          y2={pose.spineLine[1].y}
+          stroke={isMistake ? '#EF4444' : '#38BDF8'}
+          strokeOpacity="0.7"
+          strokeWidth="2.2"
+          strokeDasharray="3 3"
+        />
+      )}
+
+      {/* Anatomical Primary & Secondary Muscle Contraction/Relaxation Halos */}
+      {showMuscles && !isMistake && pose.muscleNodes?.map((mn, i) => {
+        const isPrimary = mn.role === 'primary';
+        const opacity = isPrimary ? 0.24 + phase * 0.44 : 0.16 + phase * 0.24;
+        const fill = isPrimary ? '#F97316' : '#0EA5E9';
+        return (
+          <g key={i}>
+            <ellipse
+              cx={mn.x}
+              cy={mn.y}
+              rx={mn.rx}
+              ry={mn.ry}
+              fill={fill}
+              fillOpacity={opacity}
+              stroke={fill}
+              strokeOpacity={opacity + 0.18}
+              strokeWidth="1"
+            />
+            {!compact && mn.label && (
+              <text
+                x={mn.x}
+                y={mn.y - mn.ry - 3}
+                textAnchor="middle"
+                fontSize="6.8"
+                fontWeight="700"
+                fill={isPrimary ? '#EA580C' : '#0284C7'}
+              >
+                {mn.label}
+              </text>
+            )}
+          </g>
+        );
+      })}
+
+      {/* Back-side limbs (slightly softer depth) */}
+      <g stroke={strokeMain} strokeWidth="6" strokeLinecap="round" strokeLinejoin="round" opacity={isMistake ? 0.45 : 0.48}>
+        <line x1={pose.pelvis.x} y1={pose.pelvis.y} x2={pose.lKnee.x} y2={pose.lKnee.y} />
+        <line x1={pose.lKnee.x} y1={pose.lKnee.y} x2={pose.lFoot.x} y2={pose.lFoot.y} />
+        <line x1={pose.lShoulder.x} y1={pose.lShoulder.y} x2={pose.lElbow.x} y2={pose.lElbow.y} />
+        <line x1={pose.lElbow.x} y1={pose.lElbow.y} x2={pose.lHand.x} y2={pose.lHand.y} />
+      </g>
+
+      {/* Athletic Torso */}
+      <line x1={pose.neck.x} y1={pose.neck.y} x2={pose.pelvis.x} y2={pose.pelvis.y} stroke={strokeMain} strokeWidth="8.5" strokeLinecap="round" />
+      <line x1={pose.lShoulder.x} y1={pose.lShoulder.y} x2={pose.rShoulder.x} y2={pose.rShoulder.y} stroke={strokeMain} strokeWidth="6.5" strokeLinecap="round" />
+
+      {/* Front-side crisp limbs */}
+      <g stroke={strokeMain} strokeWidth="6" strokeLinecap="round" strokeLinejoin="round">
+        <line x1={pose.pelvis.x} y1={pose.pelvis.y} x2={pose.rKnee.x} y2={pose.rKnee.y} />
+        <line x1={pose.rKnee.x} y1={pose.rKnee.y} x2={pose.rFoot.x} y2={pose.rFoot.y} />
+        <line x1={pose.rShoulder.x} y1={pose.rShoulder.y} x2={pose.rElbow.x} y2={pose.rElbow.y} />
+        <line x1={pose.rElbow.x} y1={pose.rElbow.y} x2={pose.rHand.x} y2={pose.rHand.y} />
+      </g>
+
+      {/* Subtle joint articulation rings */}
+      {joints.map((pt, idx) => (
+        <circle
+          key={idx}
+          cx={pt.x}
+          cy={pt.y}
+          r="2.4"
+          fill={isMistake ? '#FEE2E2' : '#FFFFFF'}
+          fillOpacity="0.9"
+          stroke={isMistake ? '#DC2626' : '#EA580C'}
+          strokeWidth="1.2"
+        />
+      ))}
+
+      {/* Head */}
+      <circle cx={pose.head.x} cy={pose.head.y} r="10.5" fill={strokeMain} />
+
+      {/* Dumbbells */}
+      {pose.dumbbells?.map((d, i) => (
+        <g key={i}>
+          <rect x={d.x - 5} y={d.y - 9} width="10" height="18" rx="3" fill={isMistake ? '#DC2626' : '#EA580C'} />
+          <line x1={d.x - 7} y1={d.y - 5} x2={d.x + 7} y2={d.y - 5} stroke="#FDBA74" strokeWidth="2" />
+          <line x1={d.x - 7} y1={d.y + 5} x2={d.x + 7} y2={d.y + 5} stroke="#FDBA74" strokeWidth="2" />
+        </g>
+      ))}
+
+      {/* Barbell */}
+      {pose.bar && (
+        <g>
+          <line x1={pose.bar[0].x} y1={pose.bar[0].y} x2={pose.bar[1].x} y2={pose.bar[1].y} stroke={isMistake ? '#DC2626' : '#F97316'} strokeWidth="4" strokeLinecap="round" />
+          <circle cx={pose.bar[0].x} cy={pose.bar[0].y} r="6.5" fill={isMistake ? '#B91C1C' : '#EA580C'} />
+          <circle cx={pose.bar[1].x} cy={pose.bar[1].y} r="6.5" fill={isMistake ? '#B91C1C' : '#EA580C'} />
+        </g>
+      )}
+
+      {/* Live biomechanical joint-angle badge */}
+      {!compact && !isMistake && angleDeg !== null && pose.jointAngleReadout && (
+        <g transform={`translate(${Math.min(204, Math.max(36, pose.jointAngleReadout.vertex.x + 16))}, ${Math.max(22, pose.jointAngleReadout.vertex.y - 8)})`}>
+          <rect x="-20" y="-9" width="40" height="14" rx="4" fill="#0F172A" fillOpacity="0.82" />
+          <text x="0" y="1" textAnchor="middle" fontSize="7.2" fontWeight="700" fill="#FDBA74">
+            {pose.jointAngleReadout.label} {angleDeg}°
+          </text>
+        </g>
+      )}
+
+      {/* Mistake warning callout */}
+      {isMistake && errorMarker && (
+        <g>
+          <circle cx={errorMarker.x} cy={errorMarker.y} r="13" fill="#EF4444" fillOpacity="0.22" stroke="#EF4444" strokeWidth="1.8" strokeDasharray="3 2" />
+          {errorLabel && (
+            <g transform={`translate(${Math.min(196, Math.max(44, errorMarker.x))}, ${Math.max(18, errorMarker.y - 20)})`}>
+              <rect x="-34" y="-9" width="68" height="15" rx="4" fill="#DC2626" />
+              <text x="0" y="1.5" textAnchor="middle" fontSize="7.4" fontWeight="800" fill="#FFFFFF">
+                {errorLabel}
+              </text>
+            </g>
+          )}
+        </g>
+      )}
+    </svg>
+  );
 }
 
 export function StickmanDemo({
@@ -1308,6 +1576,7 @@ export function StickmanDemo({
   label,
   primaryMuscle,
   tempo,
+  exercise,
   isIsometric = false,
   compact = false,
   autoPlay = true,
@@ -1317,14 +1586,34 @@ export function StickmanDemo({
   externalCycleLabel,
   externalTempoLabel,
   initialSpeed = 1,
+  targetReps = 0,
+  defaultRestSec = 45,
 }: StickmanDemoProps) {
+  const eduProfile = useMemo(
+    () => getStickmanEducationProfile(animationType, exercise),
+    [animationType, exercise]
+  );
+
   const [playing, setPlaying] = useState(autoPlay);
   const [speed, setSpeed] = useState<number>(initialSpeed);
   const [phase, setPhase] = useState(0);
+  const [phaseKey, setPhaseKey] = useState<RepPhaseKey>('start');
   const [cycleLabel, setCycleLabel] = useState<string>(isIsometric ? 'Bracing Hold' : 'Start Position');
+  const [camera, setCamera] = useState<CameraAngle>(eduProfile.defaultCamera);
+  const [showCompareMistake, setShowCompareMistake] = useState(false);
+  const [mistakeIdx, setMistakeIdx] = useState(0);
+  const [showBriefing, setShowBriefing] = useState(false);
+  const [voiceEnabled, setVoiceEnabled] = useState(false);
+  const [showMuscles, setShowMuscles] = useState(true);
+  const [repCount, setRepCount] = useState(0);
+  const [restRemainingSec, setRestRemainingSec] = useState<number | null>(null);
+  const [exerciseCompleted, setExerciseCompleted] = useState(false);
+  const [selectedVariationLevel, setSelectedVariationLevel] = useState<'beginner' | 'intermediate' | 'advanced'>('intermediate');
+
   const lastTimeRef = useRef<number | null>(null);
   const progRef = useRef(0);
   const prevCycleRef = useRef(0);
+  const prevPhaseKeyRef = useRef<RepPhaseKey>('start');
   const controlled = typeof externalPhase === 'number';
 
   useEffect(() => {
@@ -1333,18 +1622,43 @@ export function StickmanDemo({
 
   useEffect(() => {
     setPlaying(autoPlay);
+    setCamera(eduProfile.defaultCamera);
     progRef.current = 0;
+    prevCycleRef.current = 0;
     setPhase(0);
-  }, [animationType, autoPlay]);
+    setRepCount(0);
+    setRestRemainingSec(null);
+    setExerciseCompleted(false);
+    setMistakeIdx(0);
+  }, [animationType, autoPlay, eduProfile.defaultCamera]);
 
   useEffect(() => {
-    if (controlled || !playing) {
+    return () => {
+      stopCoachingVoice();
+    };
+  }, []);
+
+  // Optional rest interval countdown
+  useEffect(() => {
+    if (restRemainingSec === null) return;
+    if (restRemainingSec <= 0) {
+      setRestRemainingSec(null);
+      setPlaying(true);
+      speakCoachingCue('Rest complete. Ready for the next set.', voiceEnabled, 1.0);
+      return;
+    }
+    const timer = window.setTimeout(() => setRestRemainingSec((s) => (s !== null ? s - 1 : null)), 1000);
+    return () => window.clearTimeout(timer);
+  }, [restRemainingSec, voiceEnabled]);
+
+  useEffect(() => {
+    if (controlled || !playing || restRemainingSec !== null || exerciseCompleted) {
       lastTimeRef.current = null;
       return;
     }
 
     let rafId = 0;
-    const cycleMs = (animationType === 'chinup_negative' ? 4600 : 3600) / speed;
+    const cycleMs = (animationType === 'chinup_negative' ? 4600 : 3800) / speed;
 
     const tick = (now: number) => {
       if (lastTimeRef.current === null) lastTimeRef.current = now;
@@ -1355,39 +1669,65 @@ export function StickmanDemo({
       const cycleCount = Math.floor(progRef.current);
       if (cycleCount > prevCycleRef.current) {
         prevCycleRef.current = cycleCount;
+        setRepCount(cycleCount);
         onRepComplete?.();
+        if (targetReps > 0 && cycleCount >= targetReps) {
+          setExerciseCompleted(true);
+          setPlaying(false);
+          speakCoachingCue(`Great work! ${targetReps} repetitions completed.`, voiceEnabled, 1.0);
+          return;
+        }
       }
+
       const raw = progRef.current % 1;
       let p = 0;
+      let pk: RepPhaseKey = 'start';
       if (isIsometric) {
         p = 0.5 + 0.5 * Math.sin(raw * Math.PI * 2);
+        pk = 'hold';
         setCycleLabel('Bracing Hold');
       } else if (animationType === 'chinup_negative') {
         if (raw < 0.14) {
           p = 0;
+          pk = 'start';
           setCycleLabel('Start Position');
         } else if (raw < 0.88) {
           p = smooth((raw - 0.14) / 0.74);
+          pk = 'eccentric';
           setCycleLabel('Slow Lowering');
         } else {
           p = 1;
+          pk = 'finish';
           setCycleLabel('End Position');
         }
       } else if (raw < 0.12) {
         p = 0;
+        pk = 'start';
         setCycleLabel('Start Position');
       } else if (raw < 0.44) {
         p = smooth((raw - 0.12) / 0.32);
-        setCycleLabel('Movement Phase');
+        pk = 'eccentric';
+        setCycleLabel('Lowering / Drive');
       } else if (raw < 0.58) {
         p = 1;
-        setCycleLabel('End / Hold');
-      } else if (raw < 0.92) {
-        p = 1 - smooth((raw - 0.58) / 0.34);
-        setCycleLabel('Return Phase');
+        pk = 'hold';
+        setCycleLabel('Peak Contraction');
+      } else if (raw < 0.90) {
+        p = 1 - smooth((raw - 0.58) / 0.32);
+        pk = 'concentric';
+        setCycleLabel('Return / Control');
       } else {
         p = 0;
-        setCycleLabel('Start Position');
+        pk = 'finish';
+        setCycleLabel('Reset & Breathe');
+      }
+
+      if (pk !== prevPhaseKeyRef.current) {
+        prevPhaseKeyRef.current = pk;
+        setPhaseKey(pk);
+        if (voiceEnabled && !compact) {
+          speakCoachingCue(eduProfile.breathByPhase[pk].instruction, true, Math.min(1.15, Math.max(0.85, speed)));
+        }
       }
       setPhase(p);
       rafId = requestAnimationFrame(tick);
@@ -1395,169 +1735,365 @@ export function StickmanDemo({
 
     rafId = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(rafId);
-  }, [controlled, playing, speed, onRepComplete, isIsometric, animationType]);
+  }, [controlled, playing, speed, onRepComplete, isIsometric, animationType, voiceEnabled, compact, eduProfile, restRemainingSec, exerciseCompleted, targetReps]);
+
+  // Allow switching variation animation cleanly if variation points to a real DB exercise
+  const activeVariation = eduProfile.variations.find((v) => v.level === selectedVariationLevel);
+  const variationEx = activeVariation?.exerciseId ? getExerciseById(activeVariation.exerciseId) : undefined;
+  const effectiveAnimType =
+    !compact && selectedVariationLevel !== 'intermediate' && variationEx
+      ? variationEx.animationType
+      : animationType;
 
   const activePhase = controlled ? Math.max(0, Math.min(1, externalPhase)) : phase;
   const activeLabel = externalCycleLabel || cycleLabel;
   const activeTempoLabel = externalTempoLabel || tempo;
-  const pose = buildPose(animationType, activePhase);
-  const strokeMain = 'currentColor';
+  const basePose = buildPose(effectiveAnimType, activePhase);
+  const projectedPose = applyCameraPerspective(
+    { ...basePose, groundY: basePose.groundY || 178 },
+    effectiveAnimType,
+    camera,
+    activePhase
+  );
+
+  const activeMistake = eduProfile.mistakes[mistakeIdx] || eduProfile.mistakes[0];
+  const mistakeResult =
+    showCompareMistake && activeMistake
+      ? applyMistakeDistortion(projectedPose, activeMistake.kind, activePhase)
+      : null;
+
+  const breathCue = eduProfile.breathByPhase[phaseKey];
+  const subtitleText = eduProfile.subtitleByPhase[phaseKey];
+  const muscleStateLabel = activePhase >= 0.65 ? eduProfile.contractionCue : eduProfile.relaxationCue;
+
+  const handleRestart = () => {
+    progRef.current = 0;
+    prevCycleRef.current = 0;
+    setPhase(0);
+    setRepCount(0);
+    setRestRemainingSec(null);
+    setExerciseCompleted(false);
+    setPlaying(true);
+  };
 
   return (
     <div className="rounded-2xl bg-[#EBECEF] dark:bg-[#0E1116] border border-[#E2E5EA] dark:border-[#262C36] overflow-hidden">
-      <div className={`relative w-full ${compact ? 'h-40' : 'h-56 md:h-64'} flex items-center justify-center text-[#1C2027] dark:text-[#E5E9F0]`}>
-        <div className="absolute top-3 left-3.5 text-[11px] font-medium text-[#5A6270] dark:text-[#949BA6] flex items-center gap-1.5">
-          <span className="font-mono-num text-orange-600 dark:text-orange-400 font-semibold">{activeLabel}</span>
+      {/* Top Instructional Toolbar */}
+      {!compact && (
+        <div className="px-3 py-2 border-b border-[#E2E5EA] dark:border-[#202630] bg-white/80 dark:bg-[#13161B] flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-1" role="group" aria-label="Camera perspective">
+            <Camera className="w-3.5 h-3.5 text-[#5A6270] dark:text-[#949BA6] mr-0.5 shrink-0" />
+            {(['side', 'front', 'back'] as CameraAngle[]).map((ang) => (
+              <button
+                key={ang}
+                onClick={() => setCamera(ang)}
+                className={`min-h-[28px] px-2 rounded-md text-[10px] font-bold uppercase tracking-wide transition-colors ${
+                  camera === ang
+                    ? 'bg-orange-600 text-white'
+                    : 'text-[#5A6270] dark:text-[#949BA6] hover:bg-slate-200/70 dark:hover:bg-[#1C2027]'
+                }`}
+              >
+                {ang}
+              </button>
+            ))}
+          </div>
+
+          <div className="flex items-center gap-1 flex-wrap">
+            <button
+              onClick={() => setShowCompareMistake((v) => !v)}
+              className={`min-h-[28px] px-2 rounded-md text-[10px] font-bold flex items-center gap-1 border transition-colors ${
+                showCompareMistake
+                  ? 'bg-red-500/15 border-red-500/50 text-red-600 dark:text-red-300'
+                  : 'border-[#E2E5EA] dark:border-[#2C333F] text-[#5A6270] dark:text-[#949BA6]'
+              }`}
+            >
+              <AlertTriangle className="w-3 h-3" />
+              {showCompareMistake ? 'Hide Mistake' : 'Correct vs Mistake'}
+            </button>
+            <button
+              onClick={() => setShowBriefing((v) => !v)}
+              className={`min-h-[28px] px-2 rounded-md text-[10px] font-bold flex items-center gap-1 border transition-colors ${
+                showBriefing
+                  ? 'bg-sky-500/15 border-sky-500/45 text-sky-700 dark:text-sky-300'
+                  : 'border-[#E2E5EA] dark:border-[#2C333F] text-[#5A6270] dark:text-[#949BA6]'
+              }`}
+            >
+              <BookOpen className="w-3 h-3" /> Guide
+            </button>
+            <button
+              onClick={() => {
+                setVoiceEnabled((prev) => {
+                  const next = !prev;
+                  if (!next) stopCoachingVoice();
+                  else speakCoachingCue(`Coaching voice enabled for ${label}.`, true, 1.0);
+                  return next;
+                });
+              }}
+              aria-label={voiceEnabled ? 'Mute voice instructions' : 'Enable voice instructions'}
+              className={`min-h-[28px] px-2 rounded-md text-[10px] font-bold flex items-center gap-1 border transition-colors ${
+                voiceEnabled
+                  ? 'bg-emerald-500/15 border-emerald-500/45 text-emerald-700 dark:text-emerald-300'
+                  : 'border-[#E2E5EA] dark:border-[#2C333F] text-[#5A6270] dark:text-[#949BA6]'
+              }`}
+            >
+              {voiceEnabled ? <Volume2 className="w-3 h-3" /> : <VolumeX className="w-3 h-3" />}
+              Voice
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Optional Step-by-Step Beginner Briefing Before Exercise */}
+      {!compact && showBriefing && (
+        <div className="px-3.5 py-3 bg-sky-500/8 border-b border-sky-500/25 text-[11px] space-y-1.5 text-[#111318] dark:text-[#E5E9F0]">
+          <p className="font-extrabold text-sky-700 dark:text-sky-300">Step-by-Step Beginner Guide — {label}</p>
+          <p><strong>1. Starting Position:</strong> {eduProfile.beginnerBriefing.setup}</p>
+          <p><strong>2. First Movement:</strong> {eduProfile.beginnerBriefing.movement}</p>
+          <p><strong>3. Breathing:</strong> {eduProfile.beginnerBriefing.breathing}</p>
+          <p><strong>4. Safety Check:</strong> {eduProfile.beginnerBriefing.safety}</p>
+        </div>
+      )}
+
+      {/* Main Animated Viewport */}
+      <div className={`relative w-full ${compact ? 'h-40' : showCompareMistake ? 'h-60 sm:h-64' : 'h-60 sm:h-72'} flex items-center justify-center text-[#1C2027] dark:text-[#E5E9F0] px-2`}>
+        {/* Phase & Tempo Badge */}
+        <div className="absolute top-2.5 left-3 text-[11px] font-medium text-[#5A6270] dark:text-[#949BA6] flex items-center gap-1.5 z-10">
+          <span className="font-mono-num text-orange-600 dark:text-orange-400 font-bold">{activeLabel}</span>
           <span aria-hidden="true">·</span>
-          <span>Tempo {activeTempoLabel}</span>
+          <span className="hidden sm:inline">Tempo {activeTempoLabel}</span>
+          <span className="sm:hidden uppercase text-[10px]">{camera}</span>
         </div>
 
-        <svg viewBox="0 0 240 200" className="w-full h-full max-w-[320px] select-none" aria-label={`Animated demonstration for ${label}`}>
-          {/* Floor line */}
-          <line x1="28" y1={pose.groundY || 178} x2="212" y2={pose.groundY || 178} stroke="currentColor" strokeOpacity="0.18" strokeWidth="2" strokeLinecap="round" />
-
-          {/* Optional floor mat */}
-          {pose.floorMat && (
-            <line x1={pose.floorMat.x1} y1={(pose.groundY || 178) - 1} x2={pose.floorMat.x2} y2={(pose.groundY || 178) - 1} stroke="#F97316" strokeOpacity="0.32" strokeWidth="4" strokeLinecap="round" />
+        {/* Animated Rep Counter & Breathing Pill */}
+        <div className="absolute top-2.5 right-3 flex items-center gap-1.5 z-10">
+          <span
+            className={`px-2 py-0.5 rounded-md text-[10px] font-bold flex items-center gap-1 ${
+              breathCue.action === 'Exhale'
+                ? 'bg-orange-500/20 text-orange-700 dark:text-orange-300'
+                : breathCue.action === 'Inhale'
+                  ? 'bg-sky-500/20 text-sky-700 dark:text-sky-300'
+                  : 'bg-emerald-500/20 text-emerald-700 dark:text-emerald-300'
+            }`}
+          >
+            <Wind className="w-3 h-3" />
+            {breathCue.action.toUpperCase()}
+          </span>
+          {!controlled && (
+            <span className="font-mono-num px-2 py-0.5 rounded-md bg-black/10 dark:bg-white/10 text-[10px] font-bold">
+              Rep {repCount + (exerciseCompleted ? 0 : 1)}{targetReps > 0 ? `/${targetReps}` : ''}
+            </span>
           )}
+        </div>
 
-          {/* Optional wall (Wall Push-Up) */}
-          {pose.wallX && (
-            <g>
-              <line x1={pose.wallX} y1="24" x2={pose.wallX} y2={pose.groundY || 178} stroke="#64748B" strokeWidth="5" strokeLinecap="round" />
-              <line x1={pose.wallX + 6} y1="28" x2={pose.wallX + 6} y2={pose.groundY || 178} stroke="#64748B" strokeOpacity="0.25" strokeWidth="2" strokeDasharray="4 4" />
-            </g>
+        {/* Side-by-Side Correct vs Incorrect Mistake Mode */}
+        {showCompareMistake && mistakeResult ? (
+          <div className="w-full h-full grid grid-cols-2 gap-2 pt-8 pb-2">
+            <div className="relative rounded-xl border border-emerald-500/40 bg-emerald-500/5 overflow-hidden flex items-center justify-center">
+              <span className="absolute top-1.5 left-2 text-[9px] font-extrabold uppercase text-emerald-700 dark:text-emerald-300">
+                ✓ Correct Form
+              </span>
+              <StickmanFigureSvg pose={projectedPose} label={label} phase={activePhase} variant="correct" showMuscles={showMuscles} showAngles={false} compact />
+            </div>
+            <div className="relative rounded-xl border border-red-500/40 bg-red-500/5 overflow-hidden flex items-center justify-center">
+              <span className="absolute top-1.5 left-2 text-[9px] font-extrabold uppercase text-red-600 dark:text-red-300">
+                ✕ Common Mistake
+              </span>
+              <StickmanFigureSvg
+                pose={mistakeResult.distorted}
+                label={label}
+                phase={activePhase}
+                variant="mistake"
+                errorMarker={mistakeResult.errorMarker}
+                errorLabel={mistakeResult.errorLabel}
+                showMuscles={false}
+                showAngles={false}
+                compact
+              />
+            </div>
+          </div>
+        ) : (
+          <StickmanFigureSvg
+            pose={projectedPose}
+            label={label}
+            phase={activePhase}
+            variant="correct"
+            showMuscles={showMuscles}
+            showAngles={!compact}
+            compact={compact}
+          />
+        )}
+
+        {/* Rest Interval Overlay */}
+        {restRemainingSec !== null && (
+          <div className="absolute inset-0 z-20 bg-[#0D1014]/82 backdrop-blur-sm flex flex-col items-center justify-center text-white gap-2">
+            <Timer className="w-7 h-7 text-sky-400" />
+            <p className="text-xs font-bold uppercase tracking-wider text-sky-300">Rest Interval</p>
+            <p className="font-mono-num text-4xl font-extrabold">{restRemainingSec}s</p>
+            <button
+              onClick={() => {
+                setRestRemainingSec(null);
+                setPlaying(true);
+              }}
+              className="mt-1 px-3.5 py-1.5 rounded-lg bg-orange-600 text-white text-xs font-bold"
+            >
+              Skip Rest
+            </button>
+          </div>
+        )}
+
+        {/* Exercise Complete Overlay */}
+        {exerciseCompleted && (
+          <div className="absolute inset-0 z-20 bg-[#0D1014]/85 backdrop-blur-sm flex flex-col items-center justify-center text-white gap-2">
+            <CheckCircle2 className="w-8 h-8 text-emerald-400" />
+            <p className="text-sm font-extrabold text-emerald-300">Set Complete — Great Form!</p>
+            <p className="text-xs text-slate-300">{repCount} controlled reps finished</p>
+            <div className="flex items-center gap-2 mt-1">
+              <button
+                onClick={() => {
+                  setExerciseCompleted(false);
+                  setRestRemainingSec(defaultRestSec);
+                }}
+                className="px-3 py-1.5 rounded-lg bg-sky-600 text-white text-xs font-bold"
+              >
+                Start {defaultRestSec}s Rest
+              </button>
+              <button
+                onClick={handleRestart}
+                className="px-3 py-1.5 rounded-lg bg-orange-600 text-white text-xs font-bold"
+              >
+                Replay Set
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* Muscle Legend + Contraction State */}
+        <div className="absolute bottom-2 left-3 right-3 flex items-center justify-between gap-2 text-[10px] text-[#5A6270] dark:text-[#949BA6]">
+          <button
+            onClick={() => setShowMuscles((v) => !v)}
+            className="flex items-center gap-2 hover:opacity-100 opacity-90"
+            title="Toggle muscle highlight"
+          >
+            <span className="inline-flex items-center gap-1">
+              <span className="w-2 h-2 rounded-full bg-orange-500" /> Primary: <strong className="text-[#111318] dark:text-white">{primaryMuscle}</strong>
+            </span>
+            {!compact && (
+              <span className="inline-flex items-center gap-1">
+                <span className="w-2 h-2 rounded-full bg-sky-500" /> Secondary
+              </span>
+            )}
+          </button>
+          {!compact && (
+            <span className="truncate font-semibold text-orange-600 dark:text-orange-400">
+              {activePhase >= 0.65 ? 'Contracting' : 'Relaxing / Reset'} · {muscleStateLabel}
+            </span>
           )}
-
-          {/* Optional chair (Chair Squat) */}
-          {pose.chair && (
-            <g stroke="#64748B" strokeWidth="4" strokeLinecap="round">
-              <line x1={pose.chair.x} y1={pose.chair.y - 44} x2={pose.chair.x} y2={pose.groundY || 178} />
-              <line x1={pose.chair.x} y1={pose.chair.y} x2={pose.chair.x + pose.chair.w} y2={pose.chair.y} />
-              <line x1={pose.chair.x + pose.chair.w - 2} y1={pose.chair.y} x2={pose.chair.x + pose.chair.w - 2} y2={pose.groundY || 178} />
-            </g>
-          )}
-
-          {/* Optional bench */}
-          {pose.bench && (
-            <g stroke="#64748B" strokeWidth="5" strokeLinecap="round">
-              <line x1={pose.bench.x1} y1={pose.bench.y1} x2={pose.bench.x2} y2={pose.bench.y2} />
-              <line x1={pose.bench.x1 + 10} y1={pose.bench.y1 + 2} x2={pose.bench.x1 + 10} y2={pose.groundY || 178} strokeWidth="3" strokeOpacity="0.55" />
-              <line x1={pose.bench.x2 - 12} y1={pose.bench.y2 + 2} x2={pose.bench.x2 - 12} y2={pose.groundY || 178} strokeWidth="3" strokeOpacity="0.55" />
-            </g>
-          )}
-
-          {/* Optional pull-up / dip bar */}
-          {pose.pullBar && (
-            <line x1={pose.pullBar.x1} y1={pose.pullBar.y1} x2={pose.pullBar.x2} y2={pose.pullBar.y2} stroke="#F97316" strokeOpacity="0.8" strokeWidth="4" strokeLinecap="round" />
-          )}
-
-          {/* Optional assistance resistance band */}
-          {pose.band && (
-            <line x1={pose.band[0].x} y1={pose.band[0].y} x2={pose.band[1].x} y2={pose.band[1].y} stroke="#10B981" strokeWidth="3" strokeDasharray="5 3" strokeLinecap="round" />
-          )}
-
-          {/* Dashed neutral alignment line */}
-          {pose.alignmentLine && (
-            <line
-              x1={pose.alignmentLine[0].x}
-              y1={pose.alignmentLine[0].y}
-              x2={pose.alignmentLine[1].x}
-              y2={pose.alignmentLine[1].y}
-              stroke="#10B981"
-              strokeOpacity="0.55"
-              strokeWidth="1.5"
-              strokeDasharray="4 4"
-            />
-          )}
-
-          {/* Active target muscle highlight */}
-          {pose.activeGlow?.map((pt, i) => (
-            <circle key={i} cx={pt.x} cy={pt.y} r="14" fill="#F97316" fillOpacity={0.2 + phase * 0.22} />
-          ))}
-
-          {/* Limbs (back side slightly dimmer) */}
-          <g stroke={strokeMain} strokeWidth="5.5" strokeLinecap="round" strokeLinejoin="round" opacity="0.52">
-            <line x1={pose.pelvis.x} y1={pose.pelvis.y} x2={pose.lKnee.x} y2={pose.lKnee.y} />
-            <line x1={pose.lKnee.x} y1={pose.lKnee.y} x2={pose.lFoot.x} y2={pose.lFoot.y} />
-            <line x1={pose.lShoulder.x} y1={pose.lShoulder.y} x2={pose.lElbow.x} y2={pose.lElbow.y} />
-            <line x1={pose.lElbow.x} y1={pose.lElbow.y} x2={pose.lHand.x} y2={pose.lHand.y} />
-          </g>
-
-          {/* Torso */}
-          <line x1={pose.neck.x} y1={pose.neck.y} x2={pose.pelvis.x} y2={pose.pelvis.y} stroke={strokeMain} strokeWidth="7" strokeLinecap="round" />
-
-          {/* Limbs (front side crisp) */}
-          <g stroke={strokeMain} strokeWidth="5.5" strokeLinecap="round" strokeLinejoin="round">
-            <line x1={pose.pelvis.x} y1={pose.pelvis.y} x2={pose.rKnee.x} y2={pose.rKnee.y} />
-            <line x1={pose.rKnee.x} y1={pose.rKnee.y} x2={pose.rFoot.x} y2={pose.rFoot.y} />
-            <line x1={pose.rShoulder.x} y1={pose.rShoulder.y} x2={pose.rElbow.x} y2={pose.rElbow.y} />
-            <line x1={pose.rElbow.x} y1={pose.rElbow.y} x2={pose.rHand.x} y2={pose.rHand.y} />
-          </g>
-
-          {/* Head */}
-          <circle cx={pose.head.x} cy={pose.head.y} r="10.5" fill={strokeMain} />
-
-          {/* Dumbbells (Goblet / Dumbbell Squat) */}
-          {pose.dumbbells?.map((d, i) => (
-            <g key={i}>
-              <rect x={d.x - 5} y={d.y - 9} width="10" height="18" rx="3" fill="#EA580C" />
-              <line x1={d.x - 7} y1={d.y - 5} x2={d.x + 7} y2={d.y - 5} stroke="#FDBA74" strokeWidth="2" />
-              <line x1={d.x - 7} y1={d.y + 5} x2={d.x + 7} y2={d.y + 5} stroke="#FDBA74" strokeWidth="2" />
-            </g>
-          ))}
-
-          {/* Barbell / weight bar */}
-          {pose.bar && (
-            <g>
-              <line x1={pose.bar[0].x} y1={pose.bar[0].y} x2={pose.bar[1].x} y2={pose.bar[1].y} stroke="#F97316" strokeWidth="4" strokeLinecap="round" />
-              <circle cx={pose.bar[0].x} cy={pose.bar[0].y} r="6.5" fill="#EA580C" />
-              <circle cx={pose.bar[1].x} cy={pose.bar[1].y} r="6.5" fill="#EA580C" />
-            </g>
-          )}
-        </svg>
-
-        <div className="absolute bottom-3 right-3.5 text-[11px] text-[#5A6270] dark:text-[#949BA6]">
-          Target: <span className="font-semibold text-[#111318] dark:text-[#F2F4F7]">{primaryMuscle}</span>
         </div>
       </div>
 
+      {/* Common Mistake Explanation Bar */}
+      {!compact && showCompareMistake && activeMistake && (
+        <div className="px-3.5 py-2.5 bg-red-500/8 border-t border-red-500/25 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-[11px]">
+          <div className="space-y-0.5">
+            <p className="font-bold text-red-700 dark:text-red-300">Mistake: {activeMistake.title}</p>
+            <p className="text-[#5A6270] dark:text-[#C5CBD3]">{activeMistake.whatGoesWrong}</p>
+            <p className="text-emerald-700 dark:text-emerald-300 font-semibold">Fix: {activeMistake.howToFix}</p>
+          </div>
+          {eduProfile.mistakes.length > 1 && (
+            <button
+              onClick={() => setMistakeIdx((i) => (i + 1) % eduProfile.mistakes.length)}
+              className="px-2.5 py-1.5 rounded-lg border border-red-500/35 text-[10px] font-bold text-red-700 dark:text-red-300 whitespace-nowrap shrink-0"
+            >
+              Next Mistake ({mistakeIdx + 1}/{eduProfile.mistakes.length})
+            </button>
+          )}
+        </div>
+      )}
+
+      {/* Synchronized Coach Subtitle Strip (Davies Daily / Fitness Blender pacing) */}
+      {!compact && (
+        <div className="px-3.5 py-2 border-t border-[#E2E5EA] dark:border-[#202630] bg-[#F8FAFC] dark:bg-[#11151B] flex items-center justify-between gap-3">
+          <p className="text-[11px] leading-snug text-[#111318] dark:text-[#E5E9F0]">
+            <span className="font-bold text-orange-600 dark:text-orange-400 mr-1.5">Coach:</span>
+            {subtitleText}
+          </p>
+          <span className="text-[10px] font-semibold text-sky-600 dark:text-sky-400 whitespace-nowrap shrink-0 hidden sm:inline">
+            {breathCue.instruction}
+          </span>
+        </div>
+      )}
+
+      {/* Beginner / Intermediate / Advanced Variations Bar */}
+      {!compact && (
+        <div className="px-3 py-2 border-t border-[#E2E5EA] dark:border-[#202630] bg-white/50 dark:bg-[#101318] flex flex-wrap items-center justify-between gap-2 text-[10px]">
+          <div className="flex items-center gap-1">
+            {(['beginner', 'intermediate', 'advanced'] as const).map((lvl) => (
+              <button
+                key={lvl}
+                onClick={() => setSelectedVariationLevel(lvl)}
+                className={`px-2 py-1 rounded-md font-bold capitalize transition-colors ${
+                  selectedVariationLevel === lvl
+                    ? 'bg-[#111318] dark:bg-white text-white dark:text-[#0B0D10]'
+                    : 'text-[#5A6270] dark:text-[#949BA6] hover:bg-slate-200/70 dark:hover:bg-[#1C2027]'
+                }`}
+              >
+                {lvl}
+              </button>
+            ))}
+          </div>
+          {activeVariation && (
+            <span className="text-[#5A6270] dark:text-[#B4BAC4] truncate">
+              <strong className="text-[#111318] dark:text-white">{activeVariation.label}:</strong> {activeVariation.cue}
+            </span>
+          )}
+        </div>
+      )}
+
+      {/* Playback, Speed & Rest Controls */}
       {showControls && (
-        <div className="flex items-center justify-between gap-2 px-3.5 py-2 border-t border-[#E2E5EA] dark:border-[#262C36] bg-white/60 dark:bg-[#13161B]">
+        <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 border-t border-[#E2E5EA] dark:border-[#262C36] bg-white/70 dark:bg-[#13161B]">
           <div className="flex items-center gap-1">
             <button
               onClick={() => setPlaying((v) => !v)}
-              className="min-h-[36px] px-3 rounded-lg text-xs font-semibold flex items-center gap-1.5 text-[#111318] dark:text-[#F2F4F7] hover:bg-slate-200/70 dark:hover:bg-[#1C2027] transition-colors"
+              className="min-h-[34px] px-3 rounded-lg text-xs font-semibold flex items-center gap-1.5 text-[#111318] dark:text-[#F2F4F7] hover:bg-slate-200/70 dark:hover:bg-[#1C2027] transition-colors"
             >
               {playing ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
               {playing ? 'Pause' : 'Play'}
             </button>
             <button
-              onClick={() => {
-                progRef.current = 0;
-                setPhase(0);
-                setPlaying(true);
-              }}
+              onClick={handleRestart}
               aria-label="Replay animation from start"
-              className="min-h-[36px] px-2.5 flex items-center justify-center gap-1 rounded-lg text-xs font-semibold text-[#5A6270] dark:text-[#949BA6] hover:bg-slate-200/70 dark:hover:bg-[#1C2027] transition-colors"
+              className="min-h-[34px] px-2.5 flex items-center justify-center gap-1 rounded-lg text-xs font-semibold text-[#5A6270] dark:text-[#949BA6] hover:bg-slate-200/70 dark:hover:bg-[#1C2027] transition-colors"
             >
               <RotateCcw className="w-3.5 h-3.5" />
               <span className="hidden sm:inline">Replay</span>
             </button>
+            {!compact && (
+              <button
+                onClick={() => {
+                  setPlaying(false);
+                  setRestRemainingSec(defaultRestSec);
+                }}
+                className="min-h-[34px] px-2.5 flex items-center justify-center gap-1 rounded-lg text-[11px] font-semibold text-sky-700 dark:text-sky-300 hover:bg-sky-500/10"
+              >
+                <Timer className="w-3.5 h-3.5" />
+                Rest {defaultRestSec}s
+              </button>
+            )}
           </div>
           <div className="flex items-center gap-1">
-            {[0.5, 0.75, 1, 1.5].map((s) => (
+            {(compact ? [0.5, 1] : [0.25, 0.5, 0.75, 1, 1.5]).map((s) => (
               <button
                 key={s}
                 onClick={() => setSpeed(s)}
                 title={s <= 0.75 ? `Slow motion (${s}×)` : `Speed ${s}×`}
-                className={`min-h-[32px] px-2 rounded-md text-[11px] font-mono-num font-semibold transition-colors ${
+                className={`min-h-[30px] px-2 rounded-md text-[10px] font-mono-num font-bold transition-colors ${
                   speed === s
                     ? 'bg-orange-600 text-white'
                     : 'text-[#5A6270] dark:text-[#949BA6] hover:bg-slate-200/70 dark:hover:bg-[#1C2027]'
                 }`}
               >
-                {s === 0.5 ? 'Slow 0.5×' : `${s}×`}
+                {s === 0.5 ? 'Slow' : `${s}×`}
               </button>
             ))}
           </div>
@@ -1577,6 +2113,7 @@ export function StickmanAnimator({
   externalCycleLabel,
   externalTempoLabel,
   initialSpeed = 1,
+  targetReps = 0,
 }: {
   exercise: Exercise;
   compact?: boolean;
@@ -1587,6 +2124,7 @@ export function StickmanAnimator({
   externalCycleLabel?: string;
   externalTempoLabel?: string;
   initialSpeed?: number;
+  targetReps?: number;
 }) {
   return (
     <StickmanDemo
@@ -1594,6 +2132,7 @@ export function StickmanAnimator({
       label={exercise.name}
       primaryMuscle={exercise.primaryMuscle}
       tempo={exercise.tempo}
+      exercise={exercise}
       isIsometric={exercise.animationType === 'plank' || exercise.tempo.toLowerCase().includes('isometric')}
       compact={compact}
       autoPlay={autoPlay}
@@ -1603,6 +2142,8 @@ export function StickmanAnimator({
       externalCycleLabel={externalCycleLabel}
       externalTempoLabel={externalTempoLabel}
       initialSpeed={initialSpeed}
+      targetReps={targetReps}
+      defaultRestSec={exercise.defaultRestSec || 45}
     />
   );
 }

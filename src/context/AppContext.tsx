@@ -148,6 +148,8 @@ interface AppContextValue {
   setShowMorningGate: (open: boolean) => void;
   showMotivationHub: boolean;
   setShowMotivationHub: (open: boolean) => void;
+  showTransformationPlanner: boolean;
+  setShowTransformationPlanner: (open: boolean) => void;
   showOnboarding: boolean;
   setShowOnboarding: (open: boolean) => void;
   showMentor: boolean;
@@ -257,6 +259,7 @@ interface AppContextValue {
   rescheduleRoutineItem: (itemId: string, newTimeHHMM: string) => void;
   updateRoutineItem: (itemId: string, patch: Partial<RoutineItem>) => void;
   addRoutineItem: (item: Omit<RoutineItem, 'id'>) => void;
+  syncTransformationReminders: (reminders: RoutineItem[]) => void;
   deleteRoutineItem: (itemId: string) => void;
   swapRoutineItemOrder: (itemId: string, direction: 'up' | 'down') => void;
   adaptDailyRoutineForReason: (reason: RoutineAdaptationReason) => void;
@@ -292,6 +295,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   });
   const [showMorningGate, setShowMorningGate] = useState(false);
   const [showMotivationHub, setShowMotivationHub] = useState(false);
+  const [showTransformationPlanner, setShowTransformationPlanner] = useState(false);
   const [showOnboarding, setShowOnboarding] = useState(false);
   const autoLaunchCheckedRef = React.useRef(false);
   const [showMentor, setShowMentor] = useState(false);
@@ -1867,6 +1871,19 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     [toast]
   );
 
+  const syncTransformationReminders = useCallback((reminders: RoutineItem[]) => {
+    setDb((prev) => {
+      const preserved = prev.routineState.items.filter((it) => !it.id.startsWith('rt_tp_'));
+      return {
+        ...prev,
+        routineState: {
+          ...prev.routineState,
+          items: [...preserved, ...reminders],
+        },
+      };
+    });
+  }, []);
+
   const deleteRoutineItem = useCallback(
     (itemId: string) => {
       setDb((prev) => ({
@@ -2275,6 +2292,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setShowMorningGate,
     showMotivationHub,
     setShowMotivationHub,
+    showTransformationPlanner,
+    setShowTransformationPlanner,
     showOnboarding,
     setShowOnboarding,
     showMentor,
@@ -2367,6 +2386,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     rescheduleRoutineItem,
     updateRoutineItem,
     addRoutineItem,
+    syncTransformationReminders,
     deleteRoutineItem,
     swapRoutineItemOrder,
     adaptDailyRoutineForReason,

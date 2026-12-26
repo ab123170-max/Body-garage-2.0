@@ -13,6 +13,7 @@ import {
   Settings,
   Sparkles,
   Sun,
+  Target,
   TrendingUp,
   Utensils,
   X,
@@ -37,6 +38,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     setShowSettings,
     setShowDownloadPage,
     setShowMotivationHub,
+    setShowTransformationPlanner,
     setShowOnboarding,
     openMentor,
     updateSettings,
@@ -115,6 +117,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           >
             <Sparkles className="w-3.5 h-3.5 shrink-0" />
             <span>Daily Motivation & Coach</span>
+          </button>
+
+          <button
+            onClick={() => setShowTransformationPlanner(true)}
+            className="w-full min-h-[40px] px-3.5 py-2 rounded-xl border border-emerald-500/35 bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 text-xs font-semibold flex items-center justify-center gap-2 transition-colors"
+          >
+            <Target className="w-3.5 h-3.5 shrink-0" />
+            <span>Transform Planner</span>
           </button>
 
           {/* Hypertrophy Mode Quick Switch */}
@@ -212,6 +222,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             className={`min-h-[44px] min-w-[40px] flex items-center justify-center rounded-xl hover:bg-slate-100 dark:hover:bg-[#171B22] ${syncDotClass}`}
           >
             {syncMeta.isOnline ? <Cloud className="w-4 h-4" /> : <CloudOff className="w-4 h-4" />}
+          </button>
+          <button
+            onClick={() => setShowTransformationPlanner(true)}
+            aria-label="Open Automatic Body Transformation Planner"
+            title="Transformation Planner"
+            className="min-h-[44px] min-w-[40px] flex items-center justify-center rounded-xl text-emerald-500 hover:bg-emerald-500/10"
+          >
+            <Target className="w-5 h-5" />
           </button>
           <button
             onClick={() => setShowMotivationHub(true)}

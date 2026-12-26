@@ -18,6 +18,7 @@ import { ModalSheet } from './components/ui/Primitives';
 import { ActiveAlarmOverlay } from './components/bodygarage/ActiveAlarmOverlay';
 import { MorningMotivationGate } from './components/motivation/MorningMotivationGate';
 import { DailyMotivationHub } from './components/motivation/DailyMotivationHub';
+import { TransformationPlannerModal } from './components/transformation/TransformationPlannerModal';
 import { getProgramById } from './data/programs';
 
 function MainRouter() {
@@ -31,6 +32,8 @@ function MainRouter() {
     setShowMorningGate,
     showMotivationHub,
     setShowMotivationHub,
+    showTransformationPlanner,
+    setShowTransformationPlanner,
     launchTrainerWithWorkout,
   } = useApp();
 
@@ -93,6 +96,10 @@ function MainRouter() {
         onClose={() => setShowMotivationHub(false)}
         onStartWorkout={handleLaunchTodayWorkout}
         onOpenMorningGate={() => setShowMorningGate(true)}
+      />
+      <TransformationPlannerModal
+        open={showTransformationPlanner}
+        onClose={() => setShowTransformationPlanner(false)}
       />
     </AppShell>
   );

@@ -14,6 +14,7 @@ import {
   Shield,
   SlidersHorizontal,
   Sparkles,
+  Target,
   TrendingUp,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
@@ -37,6 +38,7 @@ import { assessDeloadStatus } from '../engines/progression';
 import { sumMacros } from '../engines/nutrition';
 import { formatTime12h, getNextUpcomingRoutineItem } from '../engines/routineAlarmEngine';
 import { buildMonitoringPeriodReport, checkMissedScheduledWorkout } from '../engines/workoutMonitoringEngine';
+import { loadTransformationState } from '../engines/transformationPlannerEngine';
 import { MetaRow, ProgressRing, SafeImage } from '../components/ui/Primitives';
 
 export function HomeView() {
@@ -48,6 +50,7 @@ export function HomeView() {
     setShowOnboarding,
     setShowMorningGate,
     setShowMotivationHub,
+    setShowTransformationPlanner,
     openMentor,
     openAcademy,
     openBodyGarage,
@@ -274,6 +277,37 @@ export function HomeView() {
           </button>
         </div>
       </section>
+
+      {/* AUTOMATIC BODY TRANSFORMATION PLANNER LAUNCH CARD */}
+      {(() => {
+        const tp = loadTransformationState();
+        const isActive = tp?.status === 'active';
+        return (
+          <section className="rounded-2xl bg-gradient-to-r from-[#0F1B18] to-[#131820] border border-emerald-500/30 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-white">
+            <div className="flex items-start gap-3 min-w-0">
+              <div className="w-9 h-9 rounded-xl bg-emerald-500/20 border border-emerald-500/35 flex items-center justify-center shrink-0">
+                <Target className="w-4 h-4 text-emerald-400" />
+              </div>
+              <div className="min-w-0">
+                <h3 className="text-sm font-bold text-white">
+                  Automatic Body Transformation Planner
+                </h3>
+                <p className="text-xs text-slate-300 mt-0.5">
+                  {isActive && tp
+                    ? `Active: ${tp.startWeightKg} kg → ${tp.assessment.targetWeightKg} kg · ${tp.calculations.dailyCalorieTarget} kcal/day · ${tp.phases.length} phases · Est. ${tp.calculations.estimatedWeeks} wks`
+                    : 'Phased weight roadmap, safe calorie targets, auto Nepali meals (dal, bhat, soya, chana), workouts & weekly AI coaching.'}
+                </p>
+              </div>
+            </div>
+            <button
+              onClick={() => setShowTransformationPlanner(true)}
+              className="min-h-[38px] px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold whitespace-nowrap shrink-0"
+            >
+              {isActive ? 'Open My Plan' : 'Start Assessment'}
+            </button>
+          </section>
+        );
+      })()}
 
       {/* DELOAD OR SETUP BANNER (only actionable) */}
       {deloadStatus.recommendDeload ? (

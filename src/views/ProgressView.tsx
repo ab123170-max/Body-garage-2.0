@@ -46,8 +46,9 @@ import {
 import { CardioModality } from '../types/fitness';
 import { EXERCISES } from '../data/exercises';
 import { EmptyState, MetaRow } from '../components/ui/Primitives';
+import { IndividualMuscleDashboard } from '../components/bodygarage/IndividualMuscleDashboard';
 
-type ProgressTab = 'transformation' | 'cardio' | 'analytics' | 'achievements';
+type ProgressTab = 'transformation' | 'muscles' | 'cardio' | 'analytics' | 'achievements';
 
 export function ProgressView() {
   const {
@@ -71,6 +72,10 @@ export function ProgressView() {
   const [chest, setChest] = useState('');
   const [arms, setArms] = useState('');
   const [thighs, setThighs] = useState('');
+  const [calves, setCalves] = useState('');
+  const [forearms, setForearms] = useState('');
+  const [shoulders, setShoulders] = useState('');
+  const [glutes, setGlutes] = useState('');
   const [hips, setHips] = useState('');
   const [neck, setNeck] = useState('');
   const [photoPose, setPhotoPose] = useState<'Front' | 'Back' | 'Side'>('Front');
@@ -138,14 +143,22 @@ export function ProgressView() {
       waistCm: waist ? Number(waist) : undefined,
       chestCm: chest ? Number(chest) : undefined,
       armsCm: arms ? Number(arms) : undefined,
+      forearmsCm: forearms ? Number(forearms) : undefined,
       thighsCm: thighs ? Number(thighs) : undefined,
+      calvesCm: calves ? Number(calves) : undefined,
+      glutesCm: glutes ? Number(glutes) : undefined,
+      shouldersCm: shoulders ? Number(shoulders) : undefined,
       hipsCm: hips ? Number(hips) : undefined,
       neckCm: neck ? Number(neck) : undefined,
     });
     setWaist('');
     setChest('');
     setArms('');
+    setForearms('');
     setThighs('');
+    setCalves('');
+    setGlutes('');
+    setShoulders('');
     setHips('');
     setNeck('');
   };
@@ -235,6 +248,7 @@ export function ProgressView() {
           {(
             [
               { id: 'transformation', label: 'Transformation' },
+              { id: 'muscles', label: 'Muscle Lab' },
               { id: 'cardio', label: 'Cardio' },
               { id: 'analytics', label: 'Analytics' },
               { id: 'achievements', label: 'Badges' },
@@ -343,7 +357,11 @@ export function ProgressView() {
                   <input type="number" step="0.5" placeholder="Waist" value={waist} onChange={(e) => setWaist(e.target.value)} className="min-h-[38px] px-3 rounded-xl bg-[#F5F6F8] dark:bg-[#1A1E26] border border-[#E2E5EA] dark:border-[#262C36] font-mono-num" />
                   <input type="number" step="0.5" placeholder="Chest" value={chest} onChange={(e) => setChest(e.target.value)} className="min-h-[38px] px-3 rounded-xl bg-[#F5F6F8] dark:bg-[#1A1E26] border border-[#E2E5EA] dark:border-[#262C36] font-mono-num" />
                   <input type="number" step="0.5" placeholder="Arms" value={arms} onChange={(e) => setArms(e.target.value)} className="min-h-[38px] px-3 rounded-xl bg-[#F5F6F8] dark:bg-[#1A1E26] border border-[#E2E5EA] dark:border-[#262C36] font-mono-num" />
+                  <input type="number" step="0.5" placeholder="Forearms" value={forearms} onChange={(e) => setForearms(e.target.value)} className="min-h-[38px] px-3 rounded-xl bg-[#F5F6F8] dark:bg-[#1A1E26] border border-[#E2E5EA] dark:border-[#262C36] font-mono-num" />
+                  <input type="number" step="0.5" placeholder="Shoulders" value={shoulders} onChange={(e) => setShoulders(e.target.value)} className="min-h-[38px] px-3 rounded-xl bg-[#F5F6F8] dark:bg-[#1A1E26] border border-[#E2E5EA] dark:border-[#262C36] font-mono-num" />
                   <input type="number" step="0.5" placeholder="Thighs" value={thighs} onChange={(e) => setThighs(e.target.value)} className="min-h-[38px] px-3 rounded-xl bg-[#F5F6F8] dark:bg-[#1A1E26] border border-[#E2E5EA] dark:border-[#262C36] font-mono-num" />
+                  <input type="number" step="0.5" placeholder="Calves" value={calves} onChange={(e) => setCalves(e.target.value)} className="min-h-[38px] px-3 rounded-xl bg-[#F5F6F8] dark:bg-[#1A1E26] border border-[#E2E5EA] dark:border-[#262C36] font-mono-num" />
+                  <input type="number" step="0.5" placeholder="Glutes" value={glutes} onChange={(e) => setGlutes(e.target.value)} className="min-h-[38px] px-3 rounded-xl bg-[#F5F6F8] dark:bg-[#1A1E26] border border-[#E2E5EA] dark:border-[#262C36] font-mono-num" />
                   <input type="number" step="0.5" placeholder="Hips" value={hips} onChange={(e) => setHips(e.target.value)} className="min-h-[38px] px-3 rounded-xl bg-[#F5F6F8] dark:bg-[#1A1E26] border border-[#E2E5EA] dark:border-[#262C36] font-mono-num" />
                   <input type="number" step="0.5" placeholder="Neck" value={neck} onChange={(e) => setNeck(e.target.value)} className="min-h-[38px] px-3 rounded-xl bg-[#F5F6F8] dark:bg-[#1A1E26] border border-[#E2E5EA] dark:border-[#262C36] font-mono-num" />
                 </div>
@@ -735,6 +753,9 @@ export function ProgressView() {
           </div>
         </div>
       )}
+
+      {/* TAB: INDIVIDUAL MUSCLE LAB & PROGRESSIVE VISUALIZATION */}
+      {tab === 'muscles' && <IndividualMuscleDashboard />}
     </div>
   );
 }

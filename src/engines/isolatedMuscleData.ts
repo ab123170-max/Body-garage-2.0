@@ -732,6 +732,91 @@ const EXACT_PROFILES: Record<string, ExerciseIsolatedProfile> = {
     stabilizing: ['rectus_abdominis', 'gluteus_medius'],
     defaultView: 'side',
   },
+  // ---- ADDITIONAL COMPLETE-LIBRARY COVERAGE (14 exercises -> 63/63) ----
+  bb_decline_bench_press: {
+    primary: ['pectoralis_major_costal', 'pectoralis_major_sternal'],
+    secondary: ['anterior_deltoid', 'triceps_brachii'],
+    stabilizing: ['rectus_abdominis'],
+    defaultView: 'front_back',
+  },
+  chin_up: {
+    primary: ['latissimus_dorsi', 'biceps_brachii'],
+    secondary: ['brachialis', 'teres_major', 'rhomboids', 'trapezius_mid_lower'],
+    stabilizing: ['brachioradialis', 'wrist_flexors', 'rectus_abdominis'],
+    defaultView: 'front_back',
+  },
+  db_front_raise: {
+    primary: ['anterior_deltoid'],
+    secondary: ['pectoralis_major_clavicular', 'lateral_deltoid'],
+    stabilizing: ['rectus_abdominis', 'wrist_extensors'],
+    defaultView: 'front',
+  },
+  rear_delt_fly: {
+    primary: ['posterior_deltoid'],
+    secondary: ['rhomboids', 'trapezius_mid_lower'],
+    stabilizing: ['teres_major', 'erector_spinae'],
+    defaultView: 'back',
+  },
+  preacher_curl: {
+    primary: ['biceps_brachii'],
+    secondary: ['brachialis', 'brachioradialis'],
+    stabilizing: ['wrist_flexors'],
+    defaultView: 'front',
+  },
+  concentration_curl: {
+    primary: ['biceps_brachii'],
+    secondary: ['brachialis', 'brachioradialis'],
+    stabilizing: ['wrist_flexors'],
+    defaultView: 'front',
+  },
+  close_grip_bench_press: {
+    primary: ['triceps_brachii'],
+    secondary: ['pectoralis_major_sternal', 'anterior_deltoid'],
+    stabilizing: ['rectus_abdominis'],
+    defaultView: 'front_back',
+  },
+  db_tricep_kickback: {
+    primary: ['triceps_brachii'],
+    secondary: ['posterior_deltoid'],
+    stabilizing: ['erector_spinae', 'wrist_extensors'],
+    defaultView: 'side',
+  },
+  sit_ups: {
+    primary: ['rectus_abdominis'],
+    secondary: ['obliques'],
+    stabilizing: ['quadriceps'],
+    defaultView: 'front',
+  },
+  floor_crunches: {
+    primary: ['rectus_abdominis'],
+    secondary: ['obliques'],
+    stabilizing: [],
+    defaultView: 'front',
+  },
+  mountain_climbers: {
+    primary: ['rectus_abdominis', 'obliques'],
+    secondary: ['anterior_deltoid', 'quadriceps'],
+    stabilizing: ['triceps_brachii', 'gluteus_medius'],
+    defaultView: 'side',
+  },
+  band_bicep_curl: {
+    primary: ['biceps_brachii'],
+    secondary: ['brachialis', 'brachioradialis'],
+    stabilizing: ['wrist_flexors'],
+    defaultView: 'front',
+  },
+  band_overhead_press: {
+    primary: ['anterior_deltoid', 'lateral_deltoid'],
+    secondary: ['triceps_brachii', 'trapezius_upper'],
+    stabilizing: ['rectus_abdominis', 'obliques'],
+    defaultView: 'front_back',
+  },
+  band_row: {
+    primary: ['latissimus_dorsi', 'rhomboids', 'trapezius_mid_lower'],
+    secondary: ['posterior_deltoid', 'teres_major', 'biceps_brachii', 'brachioradialis'],
+    stabilizing: ['erector_spinae', 'wrist_flexors'],
+    defaultView: 'back',
+  },
 };
 
 function mapMuscleGroupToIds(group: string): IsolatedMuscleId[] {

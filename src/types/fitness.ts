@@ -277,7 +277,10 @@ export interface BodyMeasurement {
   waistCm?: number;
   chestCm?: number;
   armsCm?: number;
+  forearmsCm?: number;
   thighsCm?: number;
+  calvesCm?: number;
+  glutesCm?: number;
   hipsCm?: number;
   neckCm?: number;
   shouldersCm?: number;

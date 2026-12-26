@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { BookOpen, Check, ChevronRight, Flame, MessageSquareText, Play, Search, Video } from 'lucide-react';
+import { Activity, BookOpen, Check, ChevronRight, Flame, MessageSquareText, Play, Search, Video } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { WORKOUT_PROGRAMS } from '../data/programs';
 import {
@@ -16,6 +16,7 @@ import { CoreTrainerSuite } from '../components/CoreTrainerSuite';
 import { CareerAcademyView } from '../components/CareerAcademyView';
 import { BodyGarageView } from '../components/BodyGarageView';
 import { ExerciseVideoModal, InlineVideoTriggerBar } from '../components/ExerciseVideoPlayer';
+import { ExerciseDevelopmentModal } from '../components/bodygarage/ExerciseDevelopmentModal';
 import { VideoSearchTarget } from '../engines/videoSearch';
 
 type WorkoutSubTab = 'programs' | 'adaptive' | 'library' | 'trainers' | 'academy';
@@ -47,8 +48,9 @@ export function WorkoutView() {
   const [equipFilter, setEquipFilter] = useState<'All' | EquipmentType>('All');
   const [selectedExercise, setSelectedExercise] = useState<Exercise | null>(null);
 
-  // Unified exact-match video player modal
+  // Unified exact-match video player modal & progressive anatomy modal
   const [videoModal, setVideoModal] = useState<{ target: VideoSearchTarget; autoPlay: boolean } | null>(null);
+  const [devExercise, setDevExercise] = useState<Exercise | null>(null);
 
   const openExerciseVideos = (ex: Exercise, autoPlay = true) => {
     setVideoModal({
@@ -352,6 +354,14 @@ export function WorkoutView() {
                   <ChevronRight className="w-4 h-4 text-[#5A6270] dark:text-[#949BA6] shrink-0" />
                 </button>
                 <button
+                  onClick={() => setDevExercise(ex)}
+                  aria-label={`Open ${ex.name} progressive muscle timeline`}
+                  title="Progressive Muscle Anatomy & Timeline"
+                  className="min-h-[40px] min-w-[40px] rounded-xl bg-slate-100 dark:bg-[#1C2027] hover:bg-orange-600 text-[#5A6270] dark:text-[#C5CBD6] hover:text-white flex items-center justify-center shrink-0 transition-colors"
+                >
+                  <Activity className="w-4 h-4" />
+                </button>
+                <button
                   onClick={() => openExerciseVideos(ex, true)}
                   aria-label={`Watch ${ex.name} demonstration video`}
                   title="Watch demonstration video"
@@ -470,6 +480,17 @@ export function WorkoutView() {
               onWatch={() => openExerciseVideos(selectedExercise, true)}
               onSearchMore={() => openExerciseVideos(selectedExercise, false)}
             />
+
+            <button
+              onClick={() => {
+                const ex = selectedExercise;
+                setSelectedExercise(null);
+                setDevExercise(ex);
+              }}
+              className="w-full min-h-[44px] px-4 rounded-xl bg-[#0F131A] hover:bg-[#19202B] border border-orange-500/45 text-orange-300 text-xs font-bold flex items-center justify-center gap-2"
+            >
+              <Activity className="w-4 h-4" /> Open Progressive Muscle Anatomy & Timeline (Wk 1–24)
+            </button>
 
             {/* Target Muscles | Equipment | Difficulty */}
             <div className="grid grid-cols-3 gap-3 py-3 border-y border-[#E2E5EA] dark:border-[#262C36] text-xs">
@@ -617,6 +638,13 @@ export function WorkoutView() {
         onClose={() => setVideoModal(null)}
         target={videoModal?.target || null}
         autoPlayFirst={videoModal?.autoPlay ?? true}
+      />
+
+      <ExerciseDevelopmentModal
+        exercise={devExercise}
+        open={Boolean(devExercise)}
+        onClose={() => setDevExercise(null)}
+        onSelectExercise={(ex) => setDevExercise(ex)}
       />
     </div>
   );

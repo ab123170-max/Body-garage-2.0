@@ -7,4 +7,5 @@ export const APP_IMAGES = {
   mealPrep: '/src/assets/images/nutrition_meal_prep_1797667751259.jpg',
   motivationDawn: '/src/assets/images/motivation_dawn_gym_1798276477774.jpg',
   motivationFocus: '/src/assets/images/motivation_athlete_focus_1798276477876.jpg',
+  anatomyTriView: '/src/assets/images/anatomy_reference_banner_1798288951009.jpg',
 } as const;

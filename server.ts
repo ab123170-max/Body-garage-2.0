@@ -407,6 +407,7 @@ async function startServer() {
         '/api/gemini-trainer/ping',
         '/api/gemini-trainer/plan',
         '/api/gemini-trainer/report',
+        '/api/gemini-trainer/exercise-coach',
         '/api/gemini-trainer/nutrition',
         '/api/adaptive/coach',
         '/api/mentor/chat',
@@ -1112,6 +1113,161 @@ async function startServer() {
           cooldown: Array.isArray(parsed.cooldown) ? parsed.cooldown.slice(0, 4).map((s) => String(s).slice(0, 140)) : [],
           safetyNotice: typeof parsed.safetyNotice === 'string' ? parsed.safetyNotice.slice(0, 300) : '',
           exercises: validExercises,
+        },
+      });
+    } catch (err) {
+      handleApiError(res, err);
+    }
+  });
+
+  // Exercise-Wise AI Progression Coach (GEMINI TRAINER)
+  app.post('/api/gemini-trainer/exercise-coach', async (req: Request, res: Response) => {
+    if (!checkRateLimit(req, res)) return;
+    if (!process.env.GEMINI_API_KEY) {
+      res.status(503).json({
+        error: 'Gemini API key is not configured yet. Please check Settings > Secrets.',
+        code: 'KEY_MISSING',
+      });
+      return;
+    }
+
+    const body = (req.body || {}) as {
+      exerciseName?: string;
+      primaryMuscles?: unknown;
+      secondaryMuscles?: unknown;
+      weeklyReport?: {
+        painReportedRecently?: boolean;
+        techniqueUncleanRecently?: boolean;
+        recoveryStatus?: string;
+        currentWeekTopWeightKg?: number;
+        safetyHoldActive?: boolean;
+      };
+      strengthSummary?: unknown;
+      sizeSummary?: unknown;
+      photosCount?: number;
+    };
+
+    const exerciseName = String(body.exerciseName || 'Exercise').slice(0, 100);
+    const primaryList = Array.isArray(body.primaryMuscles)
+      ? body.primaryMuscles.slice(0, 8).map((s) => String(s).slice(0, 60))
+      : [];
+    const secondaryList = Array.isArray(body.secondaryMuscles)
+      ? body.secondaryMuscles.slice(0, 8).map((s) => String(s).slice(0, 60))
+      : [];
+    const weekly = body.weeklyReport || {};
+    const mustHold = Boolean(
+      weekly.safetyHoldActive ||
+        weekly.painReportedRecently ||
+        weekly.techniqueUncleanRecently ||
+        weekly.recoveryStatus === 'NEEDS RECOVERY'
+    );
+    const safeCurrentLoad = Number(weekly.currentWeekTopWeightKg) || 0;
+    const strengthJson = JSON.stringify(body.strengthSummary || {}).slice(0, 1200);
+    const sizeJson = JSON.stringify(body.sizeSummary || {}).slice(0, 800);
+    const photosCount = Math.max(0, Math.min(500, Math.round(Number(body.photosCount) || 0)));
+
+    try {
+      const interaction = await callWithRetry(() =>
+        ai.interactions.create({
+          model: MODEL_NAME,
+          input: [
+            `Analyze real recorded progression for "${exerciseName}".`,
+            `Primary muscles: ${primaryList.join(', ') || 'General'}. Secondary muscles: ${secondaryList.join(', ') || 'None'}.`,
+            `Strength summary (measured weight/volume, formula e1RM): ${strengthJson}`,
+            `Muscle size tape measurements (completely independent of weight lifted): ${sizeJson}`,
+            `Logged progress photos count: ${photosCount}`,
+            `Safety hold required: ${mustHold ? 'YES — DO NOT recommend increasing weight' : 'NO'}. Recovery status: ${String(weekly.recoveryStatus || 'READY').slice(0, 30)}.`,
+            'Scientific rules: Never fabricate activation percentages, never assume muscle growth from lifted weight alone, clearly distinguish actual measured data from AI estimates, never claim curls only create shape or presses only create size.',
+          ].join('\n'),
+          system_instruction:
+            'You are Body Garage Exercise-Wise AI Coach. Return strictly valid JSON matching the schema. When safety hold is YES, progressionAction must be hold, deload, or technique_focus and nextWeightKg must not exceed currentWeekTopWeightKg.',
+          generation_config: { thinking_level: 'low' },
+          response_format: {
+            type: 'text',
+            mime_type: 'application/json',
+            schema: {
+              type: 'object',
+              properties: {
+                summary: { type: 'string' },
+                actualChangesObserved: { type: 'string' },
+                developingMusclesNote: { type: 'string' },
+                nextWeightKg: { type: 'number' },
+                nextReps: { type: 'string' },
+                nextSets: { type: 'integer' },
+                progressionAction: {
+                  type: 'string',
+                  enum: ['increase_weight', 'increase_reps', 'hold', 'deload', 'technique_focus'],
+                },
+                recoveryAdjustment: { type: 'string' },
+                techniqueReminders: { type: 'array', items: { type: 'string' } },
+                distinctionNote: { type: 'string' },
+              },
+              required: [
+                'summary',
+                'actualChangesObserved',
+                'developingMusclesNote',
+                'nextWeightKg',
+                'nextReps',
+                'nextSets',
+                'progressionAction',
+                'recoveryAdjustment',
+                'techniqueReminders',
+                'distinctionNote',
+              ],
+            },
+          },
+          store: false,
+        })
+      );
+
+      const parsed = safeParseJson<{
+        summary: string;
+        actualChangesObserved: string;
+        developingMusclesNote: string;
+        nextWeightKg: number;
+        nextReps: string;
+        nextSets: number;
+        progressionAction: 'increase_weight' | 'increase_reps' | 'hold' | 'deload' | 'technique_focus';
+        recoveryAdjustment: string;
+        techniqueReminders: string[];
+        distinctionNote: string;
+      }>(interaction.output_text);
+
+      if (!parsed) {
+        res.status(502).json({
+          error: 'Gemini returned an unexpected coach format. Please try again.',
+          code: 'INVALID_JSON',
+        });
+        return;
+      }
+
+      // Server-side safety enforcement: NEVER allow weight increase during safety hold
+      const rawNextWeight = Number(parsed.nextWeightKg);
+      const safeWeight = Number.isFinite(rawNextWeight) ? Math.max(0, Math.min(500, rawNextWeight)) : safeCurrentLoad;
+      const enforcedWeight = mustHold && safeWeight > safeCurrentLoad ? safeCurrentLoad : safeWeight;
+      const enforcedAction =
+        mustHold && parsed.progressionAction === 'increase_weight' ? 'hold' : parsed.progressionAction;
+
+      res.json({
+        recommendation: {
+          source: 'gemini',
+          model: MODEL_NAME,
+          generatedAt: new Date().toISOString(),
+          summary: String(parsed.summary || '').slice(0, 420),
+          actualChangesObserved: String(parsed.actualChangesObserved || '').slice(0, 420),
+          developingMusclesNote: String(parsed.developingMusclesNote || '').slice(0, 420),
+          nextWeightKg: Math.round(enforcedWeight * 2) / 2,
+          nextReps: String(parsed.nextReps || '8-12').slice(0, 20),
+          nextSets: Math.max(1, Math.min(10, Math.round(Number(parsed.nextSets) || 3))),
+          progressionAction: enforcedAction,
+          recoveryAdjustment: String(parsed.recoveryAdjustment || '').slice(0, 320),
+          techniqueReminders: Array.isArray(parsed.techniqueReminders)
+            ? parsed.techniqueReminders.slice(0, 4).map((s) => String(s).slice(0, 180))
+            : [],
+          distinctionNote: String(
+            parsed.distinctionNote ||
+              'Actual logged sets and tape measurements are separate from AI coaching estimates.'
+          ).slice(0, 320),
         },
       });
     } catch (err) {

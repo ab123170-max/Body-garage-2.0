@@ -1,4 +1,5 @@
-import { Video, ArrowRightLeft } from 'lucide-react';
+import { useState } from 'react';
+import { Video, ArrowRightLeft, Activity } from 'lucide-react';
 import { Exercise } from '../../types/fitness';
 import { getExerciseById } from '../../data/exercises';
 import { useApp } from '../../context/AppContext';
@@ -6,6 +7,7 @@ import { ModalSheet, MetaRow } from '../ui/Primitives';
 import { StickmanAnimator } from '../StickmanAnimator';
 import { IsolatedMuscleVisualizer } from './IsolatedMuscleVisualizer';
 import { BeginnerCoachingGuide } from '../BeginnerCoachingGuide';
+import { ExerciseDevelopmentModal } from './ExerciseDevelopmentModal';
 
 export function ExerciseKnowledgeModal({
   exercise,
@@ -27,6 +29,7 @@ export function ExerciseKnowledgeModal({
   prescribedRestSec?: number;
 }) {
   const { db } = useApp();
+  const [devOpen, setDevOpen] = useState(false);
   if (!exercise) return null;
   const alternatives = exercise.alternatives
     .map((id) => getExerciseById(id))
@@ -70,6 +73,13 @@ export function ExerciseKnowledgeModal({
         {/* Isolated Exercise Muscle Visualizer (auto-synced to selected exercise) */}
         <IsolatedMuscleVisualizer exercise={exercise} compact />
 
+        <button
+          onClick={() => setDevOpen(true)}
+          className="w-full min-h-[44px] px-4 rounded-xl bg-[#0F131A] hover:bg-[#19202B] border border-orange-500/45 text-orange-300 text-xs font-bold flex items-center justify-center gap-2"
+        >
+          <Activity className="w-4 h-4" /> Progressive Anatomy Timeline (Wk 1–24) & AI Coach
+        </button>
+
         {/* Complete 10-Point Beginner Coaching Guide & Practice Mode */}
         <BeginnerCoachingGuide
           exercise={exercise}
@@ -100,6 +110,15 @@ export function ExerciseKnowledgeModal({
           </div>
         )}
       </div>
+      <ExerciseDevelopmentModal
+        exercise={exercise}
+        open={devOpen}
+        onClose={() => setDevOpen(false)}
+        onSelectExercise={(alt) => {
+          setDevOpen(false);
+          onSelectAlternative?.(alt);
+        }}
+      />
     </ModalSheet>
   );
 }

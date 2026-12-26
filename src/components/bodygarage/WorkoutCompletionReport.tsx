@@ -1,18 +1,22 @@
+import { useState } from 'react';
 import {
+  Activity,
   CheckCircle2,
   Clock,
   Dumbbell,
   Flame,
   Repeat,
+  ShieldCheck,
   SkipForward,
   Trophy,
   TrendingUp,
 } from 'lucide-react';
 import { WorkoutCompletionReportData, getStageMeta } from '../../engines/workoutSequenceEngine';
 import { formatDuration, formatWeight } from '../../engines/science';
-import { ShieldCheck } from 'lucide-react';
-import { UnitSystem, WorkoutMonitoringRecord } from '../../types/fitness';
+import { Exercise, UnitSystem, WorkoutMonitoringRecord } from '../../types/fitness';
+import { getExerciseById } from '../../data/exercises';
 import { getMonitoringStatusVisual } from '../../engines/workoutMonitoringEngine';
+import { ExerciseDevelopmentModal } from './ExerciseDevelopmentModal';
 
 interface WorkoutCompletionReportProps {
   report: WorkoutCompletionReportData;
@@ -29,6 +33,7 @@ export function WorkoutCompletionReport({
   onViewAnalytics,
   onBackToPlan,
 }: WorkoutCompletionReportProps) {
+  const [devExercise, setDevExercise] = useState<Exercise | null>(null);
   const maxMuscleSets = Math.max(1, ...report.musclesTrained.map((m) => m.sets));
 
   return (
@@ -169,15 +174,28 @@ export function WorkoutCompletionReport({
                       {stageMeta.label} · {ex.completedSets} sets · {ex.totalReps} reps
                     </p>
                   </div>
-                  <div className="text-right shrink-0 font-mono-num">
-                    <p className="font-bold text-[#111318] dark:text-white">
-                      {ex.topWeightKg > 0 ? formatWeight(ex.topWeightKg, units) : 'BW'}
-                    </p>
-                    {ex.volumeKg > 0 && (
-                      <p className="text-[10px] text-[#5A6270] dark:text-[#949BA6]">
-                        {formatWeight(ex.volumeKg, units, 0)} vol
+                  <div className="flex items-center gap-2 shrink-0">
+                    <div className="text-right font-mono-num">
+                      <p className="font-bold text-[#111318] dark:text-white">
+                        {ex.topWeightKg > 0 ? formatWeight(ex.topWeightKg, units) : 'BW'}
                       </p>
-                    )}
+                      {ex.volumeKg > 0 && (
+                        <p className="text-[10px] text-[#5A6270] dark:text-[#949BA6]">
+                          {formatWeight(ex.volumeKg, units, 0)} vol
+                        </p>
+                      )}
+                    </div>
+                    <button
+                      onClick={() => {
+                        const found = getExerciseById(ex.exerciseId);
+                        if (found) setDevExercise(found);
+                      }}
+                      title="Analyze progression & AI coach"
+                      aria-label={`Analyze ${ex.exerciseName} progression`}
+                      className="min-h-[34px] min-w-[34px] rounded-lg bg-orange-600/10 hover:bg-orange-600 text-orange-600 dark:text-orange-400 hover:text-white flex items-center justify-center transition-colors"
+                    >
+                      <Activity className="w-3.5 h-3.5" />
+                    </button>
                   </div>
                 </div>
               );
@@ -306,6 +324,13 @@ export function WorkoutCompletionReport({
           View Calories & Analytics
         </button>
       </div>
+
+      <ExerciseDevelopmentModal
+        exercise={devExercise}
+        open={Boolean(devExercise)}
+        onClose={() => setDevExercise(null)}
+        onSelectExercise={(ex) => setDevExercise(ex)}
+      />
     </div>
   );
 }

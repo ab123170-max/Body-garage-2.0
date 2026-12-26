@@ -414,6 +414,7 @@ async function startServer() {
         '/api/videos/search',
         '/api/releases/latest',
         '/api/releases/apk',
+        '/api/motivation/generate',
       ],
     });
   });
@@ -1506,6 +1507,130 @@ async function startServer() {
       res.status(502).json({
         error: 'Failed to stream the verified APK from GitHub Releases. Please try again.',
       });
+    }
+  });
+
+  // Optional AI Daily Mood Motivation & Accountability Delay Reminder (stateless, store: false)
+  app.post('/api/motivation/generate', async (req: Request, res: Response) => {
+    if (!checkRateLimit(req, res)) return;
+    if (!process.env.GEMINI_API_KEY) {
+      res.status(503).json({
+        error: 'Gemini API key is not configured yet. Using offline local motivation.',
+        code: 'KEY_MISSING',
+      });
+      return;
+    }
+
+    const body = (req.body || {}) as {
+      mode?: unknown;
+      mood?: unknown;
+      category?: unknown;
+      language?: unknown;
+      athleteName?: unknown;
+      fitnessGoal?: unknown;
+      currentWeightKg?: unknown;
+      targetWeightKg?: unknown;
+      totalWorkouts?: unknown;
+      streakDays?: unknown;
+      delayStage?: unknown;
+      delayMinutes?: unknown;
+      previousMessages?: unknown;
+    };
+
+    const mode = body.mode === 'delay_reminder' ? 'delay_reminder' : 'morning';
+    const mood = typeof body.mood === 'string' ? body.mood.slice(0, 32) : 'motivated';
+    const category = typeof body.category === 'string' ? body.category.slice(0, 32) : 'discipline';
+    const language = body.language === 'ne' ? 'Nepali (नेपाली script)' : 'English';
+    const athleteName = typeof body.athleteName === 'string' ? body.athleteName.trim().slice(0, 40) : 'Champion';
+    const fitnessGoal = typeof body.fitnessGoal === 'string' ? body.fitnessGoal.replace(/_/g, ' ').slice(0, 40) : 'fitness';
+    const currentWeightKg = Number.isFinite(Number(body.currentWeightKg)) ? Number(body.currentWeightKg) : 0;
+    const targetWeightKg = Number.isFinite(Number(body.targetWeightKg)) ? Number(body.targetWeightKg) : 0;
+    const totalWorkouts = Math.max(0, Math.round(Number(body.totalWorkouts) || 0));
+    const streakDays = Math.max(0, Math.round(Number(body.streakDays) || 0));
+    const delayStage = typeof body.delayStage === 'string' ? body.delayStage.slice(0, 24) : 'first_delay';
+    const delayMinutes = Math.max(0, Math.round(Number(body.delayMinutes) || 0));
+    const previousMessages = Array.isArray(body.previousMessages)
+      ? body.previousMessages.slice(0, 4).map((m) => String(m).slice(0, 140))
+      : [];
+
+    try {
+      const prompt =
+        mode === 'delay_reminder'
+          ? [
+              `Write ONE short, supportive, non-shaming workout reminder in ${language} for ${athleteName}.`,
+              `Mood today: ${mood}. Goal: ${fitnessGoal}. Delay stage: ${delayStage} (${delayMinutes} min late).`,
+              previousMessages.length > 0 ? `Do NOT repeat these recent messages: ${JSON.stringify(previousMessages)}` : '',
+              'Tone rules: Build discipline gently. NEVER use guilt, shame, or aggression. If mood is tired/sore/sad, encourage lighter movement or recovery. Under 32 words.',
+            ]
+              .filter(Boolean)
+              .join('\n')
+          : [
+              `Create a personalized daily morning gym motivation package in ${language} for ${athleteName}.`,
+              `Selected mood: ${mood}. Category: ${category}. Goal: ${fitnessGoal}.`,
+              `Progress: ${totalWorkouts} workouts logged, ${streakDays}-day streak, weight ${currentWeightKg} kg -> target ${targetWeightKg} kg.`,
+              previousMessages.length > 0 ? `Avoid repeating: ${JSON.stringify(previousMessages)}` : '',
+              'Tone rules: Match the mood warmly (lazy = 10-min action start, tired = gentle/recovery-aware, sad = compassionate, frustrated = reassuring, confident = performance challenge, motivated = high-energy). Never shame or invent fake achievements.',
+              'Include: quote (1-2 sentences), author (e.g. "Body Garage Coach" if original), slogan (3-6 bold words), poemTitle, poem (4 short uplifting lines), coachMessage (2-3 crisp sentences tied to real progress), and todayChallenge (one achievable action).',
+            ]
+              .filter(Boolean)
+              .join('\n');
+
+      const interaction = await callWithRetry(() =>
+        ai.interactions.create({
+          model: MODEL_NAME,
+          input: prompt,
+          system_instruction:
+            'You are the supportive Body Garage Daily Motivation & Accountability Coach. Respond strictly with valid JSON matching the requested schema. Zero guilt, zero shaming, zero medical diagnosis.',
+          generation_config: { thinking_level: 'low' },
+          response_format: {
+            type: 'text',
+            mime_type: 'application/json',
+            schema:
+              mode === 'delay_reminder'
+                ? {
+                    type: 'object',
+                    properties: {
+                      coachMessage: { type: 'string' },
+                    },
+                    required: ['coachMessage'],
+                  }
+                : {
+                    type: 'object',
+                    properties: {
+                      quote: { type: 'string' },
+                      author: { type: 'string' },
+                      slogan: { type: 'string' },
+                      poemTitle: { type: 'string' },
+                      poem: { type: 'string' },
+                      coachMessage: { type: 'string' },
+                      todayChallenge: { type: 'string' },
+                    },
+                    required: ['quote', 'author', 'slogan', 'poemTitle', 'poem', 'coachMessage', 'todayChallenge'],
+                  },
+          },
+          store: false,
+        })
+      );
+
+      const parsed = safeParseJson<Record<string, string>>(interaction.output_text);
+      if (!parsed || !parsed.coachMessage) {
+        res.status(502).json({ error: 'Unexpected motivation response format.', code: 'INVALID_JSON' });
+        return;
+      }
+
+      res.json({
+        model: MODEL_NAME,
+        generatedAt: new Date().toISOString(),
+        quote: String(parsed.quote || '').slice(0, 260),
+        author: String(parsed.author || 'Body Garage Coach').slice(0, 80),
+        slogan: String(parsed.slogan || '').slice(0, 80),
+        poemTitle: String(parsed.poemTitle || '').slice(0, 80),
+        poem: String(parsed.poem || '').slice(0, 420),
+        coachMessage: String(parsed.coachMessage || '').slice(0, 480),
+        todayChallenge: String(parsed.todayChallenge || '').slice(0, 220),
+      });
+    } catch (err) {
+      handleApiError(res, err);
     }
   });
 

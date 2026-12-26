@@ -16,9 +16,46 @@ import { DownloadPageModal } from './views/DownloadPageModal';
 import { MentorPanel } from './components/MentorView';
 import { ModalSheet } from './components/ui/Primitives';
 import { ActiveAlarmOverlay } from './components/bodygarage/ActiveAlarmOverlay';
+import { MorningMotivationGate } from './components/motivation/MorningMotivationGate';
+import { DailyMotivationHub } from './components/motivation/DailyMotivationHub';
+import { getProgramById } from './data/programs';
 
 function MainRouter() {
-  const { activeTab, showMentor, mentorInit, closeMentor } = useApp();
+  const {
+    db,
+    activeTab,
+    showMentor,
+    mentorInit,
+    closeMentor,
+    showMorningGate,
+    setShowMorningGate,
+    showMotivationHub,
+    setShowMotivationHub,
+    launchTrainerWithWorkout,
+  } = useApp();
+
+  const handleLaunchTodayWorkout = () => {
+    const activeProgram = getProgramById(db.settings.activeProgramId);
+    const nextDay = activeProgram.days[db.settings.activeProgramDayIndex % activeProgram.days.length];
+    if (!nextDay) return;
+    const targetRepsByEx: Record<string, string> = {};
+    const targetSetsByEx: Record<string, number> = {};
+    const restSecByEx: Record<string, number> = {};
+    nextDay.slots.forEach((s) => {
+      targetRepsByEx[s.exerciseId] = s.reps;
+      targetSetsByEx[s.exerciseId] = s.sets;
+      restSecByEx[s.exerciseId] = s.restSec;
+    });
+    launchTrainerWithWorkout({
+      programId: activeProgram.id,
+      programDayId: nextDay.id,
+      title: nextDay.title,
+      exerciseIds: nextDay.slots.map((s) => s.exerciseId),
+      targetRepsByEx,
+      targetSetsByEx,
+      restSecByEx,
+    });
+  };
 
   return (
     <AppShell>
@@ -46,6 +83,17 @@ function MainRouter() {
         />
       </ModalSheet>
       <ActiveAlarmOverlay />
+      <MorningMotivationGate
+        open={showMorningGate}
+        onClose={() => setShowMorningGate(false)}
+        onStartWorkout={handleLaunchTodayWorkout}
+      />
+      <DailyMotivationHub
+        open={showMotivationHub}
+        onClose={() => setShowMotivationHub(false)}
+        onStartWorkout={handleLaunchTodayWorkout}
+        onOpenMorningGate={() => setShowMorningGate(true)}
+      />
     </AppShell>
   );
 }

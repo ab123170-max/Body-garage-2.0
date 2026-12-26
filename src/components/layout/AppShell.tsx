@@ -11,6 +11,7 @@ import {
   Moon,
   PlayCircle,
   Settings,
+  Sparkles,
   Sun,
   TrendingUp,
   Utensils,
@@ -35,6 +36,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     setActiveTab,
     setShowSettings,
     setShowDownloadPage,
+    setShowMotivationHub,
     setShowOnboarding,
     openMentor,
     updateSettings,
@@ -105,6 +107,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           >
             <MessageSquareText className="w-4 h-4 shrink-0" />
             <span>Ask Coach Gemini</span>
+          </button>
+
+          <button
+            onClick={() => setShowMotivationHub(true)}
+            className="w-full min-h-[40px] px-3.5 py-2 rounded-xl border border-orange-500/35 bg-orange-500/8 hover:bg-orange-500/15 text-orange-700 dark:text-orange-300 text-xs font-semibold flex items-center justify-center gap-2 transition-colors"
+          >
+            <Sparkles className="w-3.5 h-3.5 shrink-0" />
+            <span>Daily Motivation & Coach</span>
           </button>
 
           {/* Hypertrophy Mode Quick Switch */}
@@ -202,6 +212,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             className={`min-h-[44px] min-w-[40px] flex items-center justify-center rounded-xl hover:bg-slate-100 dark:hover:bg-[#171B22] ${syncDotClass}`}
           >
             {syncMeta.isOnline ? <Cloud className="w-4 h-4" /> : <CloudOff className="w-4 h-4" />}
+          </button>
+          <button
+            onClick={() => setShowMotivationHub(true)}
+            aria-label="Daily Motivation and Accountability Coach"
+            title="Daily Motivation"
+            className="min-h-[44px] min-w-[40px] flex items-center justify-center rounded-xl text-amber-500 hover:bg-amber-500/10"
+          >
+            <Sparkles className="w-5 h-5" />
           </button>
           <button
             onClick={() => openMentor({ mode: 'coach' })}

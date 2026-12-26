@@ -25,6 +25,7 @@ import {
 } from '../config/appVersion';
 import { getSyncStatusLabel } from '../engines/syncEngine';
 import { ModalSheet } from '../components/ui/Primitives';
+import { LocalDatabasePanel } from '../components/settings/LocalDatabasePanel';
 
 export function SettingsModal() {
   const {
@@ -294,6 +295,9 @@ export function SettingsModal() {
           )}
         </section>
 
+        {/* Local-First 13-Table Relational Database Center */}
+        <LocalDatabasePanel />
+
         {/* Version, Sync & APK Updates */}
         <section className="space-y-3 pt-4 border-t border-[#E2E5EA] dark:border-[#262C36]">
           <div className="flex items-center justify-between gap-2">
@@ -367,11 +371,7 @@ export function SettingsModal() {
             )}
             {!syncMeta.cloudConfigured && (
               <p className="text-[11px] text-[#5A6270] dark:text-[#949BA6] pt-1 leading-relaxed">
-                Running in Local-Only Mode. To enable cross-device sync between Web and Android APK, configure
-                <span className="font-mono"> VITE_SUPABASE_URL </span> +
-                <span className="font-mono"> VITE_SUPABASE_ANON_KEY </span> (with the included
-                <span className="font-mono"> supabase/migrations/001_body_garage_sync.sql </span>
-                RLS schema) or <span className="font-mono"> VITE_SYNC_API_URL</span>.
+                Running in Local-First Device Mode. Your entire database lives privately on this device with zero Supabase, Firebase, or cloud subscription required.
               </p>
             )}
           </div>

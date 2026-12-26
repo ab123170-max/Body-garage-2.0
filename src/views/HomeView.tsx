@@ -13,6 +13,7 @@ import {
   Play,
   Shield,
   SlidersHorizontal,
+  Sparkles,
   TrendingUp,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
@@ -45,6 +46,8 @@ export function HomeView() {
     setActiveTab,
     launchTrainerWithWorkout,
     setShowOnboarding,
+    setShowMorningGate,
+    setShowMotivationHub,
     openMentor,
     openAcademy,
     openBodyGarage,
@@ -240,6 +243,35 @@ export function HomeView() {
               {xp} / {nextLevelXp} XP
             </span>
           </div>
+        </div>
+      </section>
+
+      {/* DAILY MOTIVATION & ACCOUNTABILITY QUICK ACCESS */}
+      <section className="rounded-2xl bg-gradient-to-r from-[#14171D] to-[#1D1814] border border-orange-500/25 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-white">
+        <div className="flex items-start gap-3 min-w-0">
+          <div className="w-9 h-9 rounded-xl bg-orange-600/20 border border-orange-500/35 flex items-center justify-center shrink-0">
+            <Sparkles className="w-4 h-4 text-orange-400" />
+          </div>
+          <div className="min-w-0">
+            <h3 className="text-sm font-bold text-white">Daily Motivation & Accountability Coach</h3>
+            <p className="text-xs text-slate-300 mt-0.5">
+              Mood check-in, EN/Nepali poems, motivational posters, and gentle workout delay reminders — saved locally offline.
+            </p>
+          </div>
+        </div>
+        <div className="flex items-center gap-2 shrink-0">
+          <button
+            onClick={() => setShowMorningGate(true)}
+            className="min-h-[38px] px-3.5 rounded-xl bg-orange-600 hover:bg-orange-500 text-white text-xs font-bold whitespace-nowrap"
+          >
+            Morning Check-In
+          </button>
+          <button
+            onClick={() => setShowMotivationHub(true)}
+            className="min-h-[38px] px-3.5 rounded-xl border border-white/20 hover:bg-white/10 text-white text-xs font-semibold whitespace-nowrap"
+          >
+            Open Hub
+          </button>
         </div>
       </section>
 

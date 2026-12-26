@@ -72,6 +72,22 @@ import {
   loadSnapshotFromIndexedDb,
   syncStateToIndexedDb,
 } from '../storage/indexedDb';
+import {
+  clearLocalRelationalDb,
+  getTodayMood,
+  initializeLocalRelationalDb,
+  mirrorAppStateToRelationalDb,
+} from '../storage/localDb';
+import {
+  hasShownMorningMotivationToday,
+  markMorningMotivationShownToday,
+} from '../engines/motivationEngine';
+import {
+  dispatchAccountabilityReminderIfDue,
+  markAccountabilityWorkoutCompleted,
+  markAccountabilityWorkoutOpened,
+  markAccountabilityWorkoutStarted,
+} from '../engines/accountabilityEngine';
 import { calculateNutritionTargets, NutritionTargets, todayISO } from '../engines/science';
 import { FOOD_DATABASE } from '../data/foods';
 import { DEFAULT_WEEKLY_SCHEDULE } from '../data/coreTrainers';
@@ -128,6 +144,10 @@ interface AppContextValue {
   setShowSettings: (open: boolean) => void;
   showDownloadPage: boolean;
   setShowDownloadPage: (open: boolean) => void;
+  showMorningGate: boolean;
+  setShowMorningGate: (open: boolean) => void;
+  showMotivationHub: boolean;
+  setShowMotivationHub: (open: boolean) => void;
   showOnboarding: boolean;
   setShowOnboarding: (open: boolean) => void;
   showMentor: boolean;
@@ -270,6 +290,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     if (typeof window === 'undefined') return false;
     return window.location.pathname === '/download' || window.location.pathname === '/download/';
   });
+  const [showMorningGate, setShowMorningGate] = useState(false);
+  const [showMotivationHub, setShowMotivationHub] = useState(false);
   const [showOnboarding, setShowOnboarding] = useState(false);
   const autoLaunchCheckedRef = React.useRef(false);
   const [showMentor, setShowMentor] = useState(false);
@@ -360,19 +382,28 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
     const timer = window.setTimeout(() => {
       void syncStateToIndexedDb(db);
-    }, 500);
+      void mirrorAppStateToRelationalDb(db);
+    }, 600);
     return () => window.clearTimeout(timer);
   }, [db, cloudConfigured]);
 
-  // Automatically open profile setup once for genuinely new users (never forces existing users)
+  // Initialize & migrate 13-table Dexie local database once on boot
+  useEffect(() => {
+    void initializeLocalRelationalDb(dbRef.current);
+  }, []);
+
+  // Automatically open profile setup once for genuinely new users,
+  // or open the Morning Motivation Gate once per day for returning users.
   useEffect(() => {
     if (autoLaunchCheckedRef.current) return;
     autoLaunchCheckedRef.current = true;
     const timer = window.setTimeout(() => {
       if (!hasExistingUserRecords(db)) {
         setShowOnboarding(true);
+      } else if (!hasShownMorningMotivationToday() && !showDownloadPage) {
+        setShowMorningGate(true);
       }
-    }, 250);
+    }, 280);
     return () => window.clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -400,6 +431,26 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       setToasts((prev) => prev.filter((t) => t.id !== id));
     }, 3400);
   }, []);
+
+  // Periodic Accountability Coach delay check (stops immediately once started/completed/rest)
+  useEffect(() => {
+    const check = async () => {
+      const moodRow = await getTodayMood();
+      const res = await dispatchAccountabilityReminderIfDue({
+        db: dbRef.current,
+        mood: moodRow?.selected_mood || 'motivated',
+      });
+      if (res.dispatched && res.message) {
+        toast(res.message, 'neutral');
+      }
+    };
+    const initial = window.setTimeout(() => void check(), 15_000);
+    const interval = window.setInterval(() => void check(), 5 * 60_000);
+    return () => {
+      window.clearTimeout(initial);
+      window.clearInterval(interval);
+    };
+  }, [toast]);
 
   const nutritionTargets = useMemo(() => calculateNutritionTargets(db.profile), [db.profile]);
   const allFoods = useMemo(() => [...db.customFoods, ...FOOD_DATABASE], [db.customFoods]);
@@ -501,6 +552,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const launchTrainerWithWorkout = useCallback((draft: ActiveTrainerDraft) => {
+    markMorningMotivationShownToday();
+    markAccountabilityWorkoutOpened();
+    markAccountabilityWorkoutStarted();
     setTrainerDraft(draft);
     setActiveTab('trainer');
   }, []);
@@ -541,6 +595,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           weeklyAnalytics: [wk, ...prev.weeklyAnalytics.filter((w) => w.weekStartISO !== wk.weekStartISO)].slice(0, 26),
         };
       });
+      markAccountabilityWorkoutCompleted();
       playSound('workout_finish', db.settings.soundEnabled);
       triggerHaptic([80, 40, 120], db.settings.vibrationEnabled);
       toast(`Workout saved — ${session.totalSets} sets logged`, 'success');
@@ -2071,6 +2126,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const resetAllData = useCallback(() => {
     const fresh = clearDatabaseStorage();
     void clearIndexedDb();
+    void clearLocalRelationalDb();
     clearSyncQueue();
     setPendingSyncCount(0);
     setLastSyncError(null);
@@ -2215,6 +2271,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setShowSettings,
     showDownloadPage,
     setShowDownloadPage,
+    showMorningGate,
+    setShowMorningGate,
+    showMotivationHub,
+    setShowMotivationHub,
     showOnboarding,
     setShowOnboarding,
     showMentor,

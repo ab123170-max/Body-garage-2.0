@@ -1502,7 +1502,7 @@ function ExerciseFeedbackModal({
     >
       {exercise && (
         <div className="space-y-4 text-xs">
-          <div className="grid grid-cols-3 gap-3">
+          <div className="grid grid-cols-1 min-[360px]:grid-cols-3 gap-2.5 sm:gap-3">
             <label className="space-y-1 text-[#5A6270] dark:text-[#949BA6]">
               Actual Weight (kg)
               <input
@@ -1590,7 +1590,7 @@ function ExerciseFeedbackModal({
 
           <div className="space-y-1.5">
             <p className="font-semibold text-[#111318] dark:text-white">How recovered do you feel today?</p>
-            <div className="grid grid-cols-4 gap-2">
+            <div className="grid grid-cols-2 min-[380px]:grid-cols-4 gap-2">
               {(['poor', 'fair', 'good', 'great'] as const).map((r) => (
                 <button
                   key={r}

@@ -160,7 +160,7 @@ export function AcademyRunningPanel() {
               <Timer className="w-3.5 h-3.5 text-orange-500" />
               <span>{formatDistanceLabel(distanceM)} Timer · {running ? 'Running' : elapsedMs > 0 ? 'Paused' : 'Ready'}</span>
             </div>
-            <p className="font-mono-num text-5xl font-extrabold text-[#111318] dark:text-white tracking-tight">
+            <p className="font-mono-num text-4xl sm:text-5xl font-extrabold text-[#111318] dark:text-white tracking-tight">
               {formatDuration(elapsedSec)}
               <span className="text-2xl text-[#5A6270] dark:text-[#949BA6]">.{elapsedTenths}</span>
             </p>

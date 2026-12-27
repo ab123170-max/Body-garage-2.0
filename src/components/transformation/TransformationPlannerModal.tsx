@@ -568,16 +568,16 @@ export function TransformationPlannerModal({ open, onClose }: TransformationPlan
 
   return (
     <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/75 backdrop-blur-sm p-0 sm:p-4">
-      <div className="w-full max-w-5xl h-[96vh] sm:h-[90vh] bg-[#F5F6F8] dark:bg-[#0D1014] border border-[#E2E5EA] dark:border-[#222730] rounded-t-3xl sm:rounded-3xl flex flex-col overflow-hidden shadow-2xl">
+      <div className="w-full max-w-5xl h-[96dvh] sm:h-[90dvh] bg-[#F5F6F8] dark:bg-[#0D1014] border border-[#E2E5EA] dark:border-[#222730] rounded-t-3xl sm:rounded-3xl flex flex-col overflow-hidden shadow-2xl pb-safe">
         {/* Header */}
-        <div className="px-4 sm:px-6 py-4 bg-white dark:bg-[#13161B] border-b border-[#E2E5EA] dark:border-[#222730] flex items-center justify-between gap-3 shrink-0">
-          <div className="flex items-center gap-3 min-w-0">
-            <div className="w-10 h-10 rounded-2xl bg-gradient-to-br from-orange-500 to-amber-600 flex items-center justify-center text-white shrink-0">
-              <Flame className="w-5 h-5" />
+        <div className="px-3.5 sm:px-6 py-3 sm:py-4 bg-white dark:bg-[#13161B] border-b border-[#E2E5EA] dark:border-[#222730] flex items-center justify-between gap-2.5 shrink-0">
+          <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
+            <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl sm:rounded-2xl bg-gradient-to-br from-orange-500 to-amber-600 flex items-center justify-center text-white shrink-0">
+              <Flame className="w-4 h-4 sm:w-5 sm:h-5" />
             </div>
             <div className="min-w-0">
-              <h2 className="text-base sm:text-lg font-extrabold text-[#111318] dark:text-white truncate">
-                Automatic Body Transformation Planner
+              <h2 className="text-sm sm:text-lg font-extrabold text-[#111318] dark:text-white truncate">
+                Body Transformation Planner
               </h2>
               <p className="text-[11px] text-[#5A6270] dark:text-[#949BA6] truncate flex items-center gap-1.5">
                 {state.status === 'active' ? 'Active Plan · Stored Offline Locally' : 'Draft — Review & Approve to Activate'}

@@ -146,13 +146,13 @@ export function HomeView() {
             fallbackTitle="Muscle Mania Training"
           />
           <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/55 to-black/25" />
-          <div className="relative z-10 p-6 sm:p-8 flex flex-col justify-end gap-3">
-            <div className="text-xs font-medium text-orange-300 flex items-center gap-2">
+          <div className="relative z-10 p-4 sm:p-8 flex flex-col justify-end gap-2.5 sm:gap-3">
+            <div className="text-[11px] sm:text-xs font-medium text-orange-300 flex flex-wrap items-center gap-x-2 gap-y-0.5">
               <span>{db.profile.hypertrophyMode ? 'Bodybuilding & Hypertrophy Mode' : 'Personal Fitness Ecosystem'}</span>
               <span aria-hidden="true">·</span>
               <span>Level {level}</span>
             </div>
-            <h1 className="font-display text-3xl sm:text-5xl font-extrabold text-white tracking-tight leading-[1.03] text-balance max-w-2xl">
+            <h1 className="font-display text-2xl min-[380px]:text-3xl sm:text-5xl font-extrabold text-white tracking-tight leading-[1.05] text-balance max-w-2xl">
               {nextDay.title}
             </h1>
             <MetaRow
@@ -164,19 +164,19 @@ export function HomeView() {
                 nextDay.focusMuscles.slice(0, 3).join(', '),
               ]}
             />
-            <div className="pt-2 flex flex-wrap items-center gap-3">
+            <div className="pt-1.5 sm:pt-2 flex flex-wrap items-center gap-2.5 sm:gap-3">
               <button
                 onClick={handleStartNextWorkout}
-                className="min-h-[44px] px-5 py-2.5 rounded-xl bg-orange-600 hover:bg-orange-500 text-white text-sm font-semibold flex items-center gap-2 transition-colors whitespace-nowrap"
+                className="min-h-[44px] px-4 sm:px-5 py-2.5 rounded-xl bg-orange-600 hover:bg-orange-500 text-white text-xs sm:text-sm font-semibold flex items-center gap-2 transition-colors"
               >
-                <Play className="w-4 h-4 fill-current" />
+                <Play className="w-4 h-4 fill-current shrink-0" />
                 Start Workout
               </button>
               <button
                 onClick={() => updateProfile({ hypertrophyMode: !db.profile.hypertrophyMode })}
-                className="min-h-[44px] px-4 py-2.5 rounded-xl bg-white/12 hover:bg-white/20 backdrop-blur-sm text-white text-sm font-semibold flex items-center gap-2 transition-colors whitespace-nowrap"
+                className="min-h-[44px] px-3.5 sm:px-4 py-2.5 rounded-xl bg-white/12 hover:bg-white/20 backdrop-blur-sm text-white text-xs sm:text-sm font-semibold flex items-center gap-2 transition-colors"
               >
-                <Flame className="w-4 h-4" />
+                <Flame className="w-4 h-4 shrink-0" />
                 {db.profile.hypertrophyMode ? 'Hypertrophy: On' : 'Hypertrophy: Off'}
               </button>
               <button

@@ -156,6 +156,49 @@ jobs:
             convert "$SPLASH_SRC" -resize 1920x1080^ -gravity center -extent 1920x1080 "${RES_DIR}/drawable-land-xxxhdpi/splash.png"
           fi
 
+          # Ensure crisp Android WebView viewport scaling (Android 10-16) and prevent zoomed-out/oversized UI
+          MAIN_ACT=$(find android/app/src/main/java -name 'MainActivity.java' | head -n 1 || true)
+          if [ -n "$MAIN_ACT" ]; then
+            cat <<'EOF' > "$MAIN_ACT"
+package com.bodygarage.app;
+
+import android.graphics.Color;
+import android.os.Bundle;
+import android.view.Window;
+import android.view.WindowManager;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
+import com.getcapacitor.BridgeActivity;
+
+public class MainActivity extends BridgeActivity {
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        Window window = getWindow();
+        if (window != null) {
+            window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
+            window.setStatusBarColor(Color.parseColor("#0B0D10"));
+            window.setNavigationBarColor(Color.parseColor("#0F1216"));
+        }
+        if (this.bridge != null && this.bridge.getWebView() != null) {
+            WebView webView = this.bridge.getWebView();
+            webView.setBackgroundColor(Color.parseColor("#0B0D10"));
+            webView.setHorizontalScrollBarEnabled(false);
+            webView.setOverScrollMode(WebView.OVER_SCROLL_NEVER);
+            WebSettings settings = webView.getSettings();
+            settings.setUseWideViewPort(true);
+            settings.setLoadWithOverviewMode(false);
+            settings.setSupportZoom(false);
+            settings.setBuiltInZoomControls(false);
+            settings.setDisplayZoomControls(false);
+            settings.setTextZoom(100);
+        }
+    }
+}
+EOF
+            echo "Updated $MAIN_ACT with Android 10-16 WebView viewport & safe-bar configuration."
+          fi
+
       - name: Inject matching versionName, versionCode & signing config
         id: gradle_cfg
         env:

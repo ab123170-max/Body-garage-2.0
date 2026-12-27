@@ -372,7 +372,7 @@ export function TrainerView() {
               Animated form guides, progressive overload suggestions, RIR tracking, and rest timers.
             </p>
           </div>
-          <div className="flex items-center gap-1.5">
+          <div className="flex flex-wrap items-center gap-1.5">
             <button
               onClick={() => updateSettings({ soundEnabled: !db.settings.soundEnabled })}
               className={`min-h-[38px] px-3 rounded-xl text-xs font-semibold border flex items-center gap-1.5 ${
@@ -410,7 +410,7 @@ export function TrainerView() {
         </div>
 
         {/* BODY GARAGE AI ADAPTIVE TRAINER ENTRY */}
-        <div className="rounded-2xl bg-orange-600/8 border border-orange-500/30 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="rounded-2xl bg-orange-600/8 border border-orange-500/30 p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4">
           <div className="flex items-start gap-3">
             <div className="w-10 h-10 rounded-xl bg-orange-600 text-white flex items-center justify-center shrink-0">
               <Brain className="w-5 h-5" />
@@ -434,10 +434,10 @@ export function TrainerView() {
 
         {/* QUICK START CARD */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-          <div className="lg:col-span-7 rounded-2xl bg-white dark:bg-[#13161B] border border-[#E2E5EA] dark:border-[#222730] p-6 space-y-4">
+          <div className="lg:col-span-7 rounded-2xl bg-white dark:bg-[#13161B] border border-[#E2E5EA] dark:border-[#222730] p-4 sm:p-6 space-y-4">
             <div>
               <p className="text-xs text-orange-600 dark:text-orange-400 font-semibold">Up Next in {activeProgram.name}</p>
-              <h2 className="text-2xl font-bold text-[#111318] dark:text-white mt-1">{activeDay.title}</h2>
+              <h2 className="text-xl sm:text-2xl font-bold text-[#111318] dark:text-white mt-1">{activeDay.title}</h2>
               <MetaRow
                 className="mt-1"
                 items={[`${activeDay.slots.length} exercises`, `~${activeDay.estimatedMinutes} min`, activeDay.focusMuscles.join(', ')]}
@@ -484,8 +484,8 @@ export function TrainerView() {
 
         {/* 5 DEDICATED CORE EXERCISE TRAINERS */}
         <section className="space-y-3">
-          <div className="flex items-center justify-between gap-3">
-            <div>
+          <div className="flex flex-wrap items-center justify-between gap-2.5">
+            <div className="min-w-0">
               <h2 className="text-base font-bold text-[#111318] dark:text-white">5 Core Exercise Trainers</h2>
               <p className="text-xs text-[#5A6270] dark:text-[#949BA6]">
                 Dedicated animated form guides, hold timers, and manual rep counters.
@@ -602,7 +602,7 @@ export function TrainerView() {
   return (
     <div className="space-y-5">
       {/* Sticky session progress bar */}
-      <div className="rounded-2xl bg-white dark:bg-[#13161B] border border-[#E2E5EA] dark:border-[#222730] p-4 flex flex-wrap items-center justify-between gap-4">
+      <div className="rounded-2xl bg-white dark:bg-[#13161B] border border-[#E2E5EA] dark:border-[#222730] p-3 sm:p-4 flex flex-wrap items-center justify-between gap-2.5 sm:gap-4">
         <div className="min-w-0">
           <h1 className="text-base sm:text-lg font-bold text-[#111318] dark:text-white truncate">{sessionTitle}</h1>
           <MetaRow
@@ -644,10 +644,10 @@ export function TrainerView() {
 
       {/* REST TIMER BANNER */}
       {restRemaining > 0 && (
-        <div className="rounded-2xl bg-orange-600 text-white p-4 flex items-center justify-between gap-4">
+        <div className="rounded-2xl bg-orange-600 text-white p-3.5 sm:p-4 flex flex-wrap items-center justify-between gap-3">
           <div>
             <p className="text-xs opacity-90">Rest Timer</p>
-            <p className="font-mono-num text-3xl font-extrabold">{formatDuration(restRemaining)}</p>
+            <p className="font-mono-num text-2xl sm:text-3xl font-extrabold">{formatDuration(restRemaining)}</p>
           </div>
           <div className="flex items-center gap-2">
             <button
@@ -670,9 +670,9 @@ export function TrainerView() {
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
           {/* LEFT: ANIMATOR + FORM GUIDE */}
           <div className="lg:col-span-5 space-y-4">
-            <div className="rounded-2xl bg-white dark:bg-[#13161B] border border-[#E2E5EA] dark:border-[#222730] p-4 space-y-3">
-              <div className="flex items-center justify-between gap-2">
-                <h2 className="text-base font-bold text-[#111318] dark:text-white leading-snug">{currentExercise.name}</h2>
+            <div className="rounded-2xl bg-white dark:bg-[#13161B] border border-[#E2E5EA] dark:border-[#222730] p-3 sm:p-4 space-y-3 min-w-0">
+              <div className="flex flex-wrap items-start justify-between gap-2">
+                <h2 className="text-base font-bold text-[#111318] dark:text-white leading-snug min-w-0 break-words">{currentExercise.name}</h2>
                 <div className="flex items-center gap-2.5 shrink-0">
                   <button
                     onClick={() =>
@@ -796,7 +796,7 @@ export function TrainerView() {
           {/* RIGHT: SET LOGGER */}
           <div className="lg:col-span-7 space-y-4">
             <div className="rounded-2xl bg-white dark:bg-[#13161B] border border-[#E2E5EA] dark:border-[#222730] overflow-hidden">
-              <div className="px-4 py-3 border-b border-[#E2E5EA] dark:border-[#222730] flex items-center justify-between gap-3">
+              <div className="px-3 sm:px-4 py-3 border-b border-[#E2E5EA] dark:border-[#222730] flex flex-wrap items-center justify-between gap-2">
                 <MetaRow items={[`Target ${currentRow.targetReps} reps`, `Rest ${currentRow.restSec}s`, `Units: ${db.settings.units === 'imperial' ? 'lb' : 'kg'}`]} />
                 <button
                   onClick={() => {
@@ -809,22 +809,22 @@ export function TrainerView() {
                 </button>
               </div>
 
-              <div className="overflow-x-auto">
+              <div className="overflow-x-auto scroll-rail">
                 <table className="w-full text-left border-collapse">
                   <thead>
                     <tr className="text-[11px] text-[#5A6270] dark:text-[#949BA6] border-b border-[#E2E5EA] dark:border-[#222730]">
-                      <th className="py-2.5 px-4 font-semibold">Set</th>
-                      <th className="py-2.5 px-2 font-semibold">Weight ({db.settings.units === 'imperial' ? 'lb' : 'kg'})</th>
-                      <th className="py-2.5 px-2 font-semibold">Reps</th>
-                      <th className="py-2.5 px-2 font-semibold">RIR</th>
-                      <th className="py-2.5 px-4 font-semibold text-right">Done</th>
+                      <th className="py-2.5 px-2.5 sm:px-4 font-semibold">Set</th>
+                      <th className="py-2.5 px-1.5 sm:px-2 font-semibold">Wt ({db.settings.units === 'imperial' ? 'lb' : 'kg'})</th>
+                      <th className="py-2.5 px-1.5 sm:px-2 font-semibold">Reps</th>
+                      <th className="py-2.5 px-1.5 sm:px-2 font-semibold">RIR</th>
+                      <th className="py-2.5 px-2.5 sm:px-4 font-semibold text-right">Done</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[#E2E5EA] dark:divide-[#1E232B]">
                     {currentRow.sets.map((s, sIdx) => (
                       <tr key={s.id} className={s.completed ? 'bg-emerald-500/8' : ''}>
-                        <td className="py-2.5 px-4 font-mono-num text-xs font-bold">{s.setNumber}</td>
-                        <td className="py-2 px-2">
+                        <td className="py-2.5 px-2.5 sm:px-4 font-mono-num text-xs font-bold">{s.setNumber}</td>
+                        <td className="py-2 px-1 sm:px-2">
                           <input
                             type="number"
                             step="0.5"

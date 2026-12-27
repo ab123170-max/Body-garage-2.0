@@ -70,7 +70,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   };
 
   return (
-    <div className="min-h-screen flex flex-col lg:flex-row bg-[#F5F6F8] dark:bg-[#0B0D10] text-[#111318] dark:text-[#F2F4F7]">
+    <div className="min-h-[100dvh] w-full max-w-full overflow-x-clip flex flex-col lg:flex-row bg-[#F5F6F8] dark:bg-[#0B0D10] text-[#111318] dark:text-[#F2F4F7]">
       {/* DESKTOP SIDEBAR */}
       <aside className="hidden lg:flex lg:w-64 lg:flex-col lg:fixed lg:inset-y-0 border-r border-[#E2E5EA] dark:border-[#1E232B] bg-white dark:bg-[#0F1216] z-30">
         <div className="px-5 py-5 flex items-center justify-between">
@@ -208,95 +208,97 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </div>
       </aside>
 
-      {/* MOBILE STICKY TOP BAR (<= 52px compact) */}
-      <header className="lg:hidden sticky top-0 z-30 h-[52px] px-4 flex items-center justify-between border-b border-[#E2E5EA] dark:border-[#1E232B] bg-white/90 dark:bg-[#0B0D10]/90 backdrop-blur-md">
-        <button
-          onClick={() => setActiveTab('home')}
-          className="text-left shrink-0 hover:opacity-90 transition-opacity"
-          aria-label="Muscle Mania Home"
-        >
-          <MuscleManiaLogo size="sm" />
-        </button>
-        <div className="flex items-center gap-0.5 shrink-0">
+      {/* MOBILE STICKY TOP BAR (edge-to-edge safe area + zero overflow down to 320px) */}
+      <header className="lg:hidden sticky top-0 z-30 w-full pt-safe border-b border-[#E2E5EA] dark:border-[#1E232B] bg-white/95 dark:bg-[#0B0D10]/95 backdrop-blur-md">
+        <div className="h-[52px] px-2.5 min-[380px]:px-3.5 px-safe flex items-center justify-between gap-1.5 min-w-0">
           <button
-            onClick={() => setShowSettings(true)}
-            aria-label={`Sync status: ${syncStatusLabel}`}
-            title={syncStatusLabel}
-            className={`min-h-[44px] min-w-[40px] flex items-center justify-center rounded-xl hover:bg-slate-100 dark:hover:bg-[#171B22] ${syncDotClass}`}
+            onClick={() => setActiveTab('home')}
+            className="text-left min-w-0 shrink hover:opacity-90 transition-opacity"
+            aria-label="Muscle Mania Home"
           >
-            {syncMeta.isOnline ? <Cloud className="w-4 h-4" /> : <CloudOff className="w-4 h-4" />}
+            <MuscleManiaLogo size="sm" />
           </button>
-          <button
-            onClick={() => setShowTransformationPlanner(true)}
-            aria-label="Open Automatic Body Transformation Planner"
-            title="Transformation Planner"
-            className="min-h-[44px] min-w-[40px] flex items-center justify-center rounded-xl text-emerald-500 hover:bg-emerald-500/10"
-          >
-            <Target className="w-5 h-5" />
-          </button>
-          <button
-            onClick={() => setShowMotivationHub(true)}
-            aria-label="Daily Motivation and Accountability Coach"
-            title="Daily Motivation"
-            className="min-h-[44px] min-w-[40px] flex items-center justify-center rounded-xl text-amber-500 hover:bg-amber-500/10"
-          >
-            <Sparkles className="w-5 h-5" />
-          </button>
-          <button
-            onClick={() => openMentor({ mode: 'coach' })}
-            aria-label="Ask Coach Gemini"
-            className="min-h-[44px] min-w-[40px] flex items-center justify-center rounded-xl text-orange-600 dark:text-orange-400 hover:bg-orange-500/10"
-          >
-            <MessageSquareText className="w-5 h-5" />
-          </button>
-          <button
-            onClick={toggleTheme}
-            aria-label="Toggle theme"
-            className="min-h-[44px] min-w-[40px] flex items-center justify-center rounded-xl text-[#5A6270] dark:text-[#949BA6] hover:bg-slate-100 dark:hover:bg-[#171B22]"
-          >
-            {db.settings.theme === 'dark' ? <Sun className="w-5 h-5" /> : <Moon className="w-5 h-5" />}
-          </button>
-          <button
-            onClick={() => setShowSettings(true)}
-            aria-label="Open settings"
-            className="min-h-[44px] min-w-[40px] flex items-center justify-center rounded-xl text-[#5A6270] dark:text-[#949BA6] hover:bg-slate-100 dark:hover:bg-[#171B22]"
-          >
-            <Settings className="w-5 h-5" />
-          </button>
+          <div className="flex items-center gap-0.5 shrink-0">
+            <button
+              onClick={() => setShowSettings(true)}
+              aria-label={`Sync status: ${syncStatusLabel}`}
+              title={syncStatusLabel}
+              className={`hidden min-[412px]:flex min-h-[40px] min-w-[36px] items-center justify-center rounded-xl hover:bg-slate-100 dark:hover:bg-[#171B22] ${syncDotClass}`}
+            >
+              {syncMeta.isOnline ? <Cloud className="w-4 h-4" /> : <CloudOff className="w-4 h-4" />}
+            </button>
+            <button
+              onClick={() => setShowTransformationPlanner(true)}
+              aria-label="Open Automatic Body Transformation Planner"
+              title="Transformation Planner"
+              className="hidden min-[360px]:flex min-h-[40px] min-w-[36px] items-center justify-center rounded-xl text-emerald-500 hover:bg-emerald-500/10"
+            >
+              <Target className="w-[18px] h-[18px]" />
+            </button>
+            <button
+              onClick={() => setShowMotivationHub(true)}
+              aria-label="Daily Motivation and Accountability Coach"
+              title="Daily Motivation"
+              className="min-h-[40px] min-w-[36px] flex items-center justify-center rounded-xl text-amber-500 hover:bg-amber-500/10"
+            >
+              <Sparkles className="w-[18px] h-[18px]" />
+            </button>
+            <button
+              onClick={() => openMentor({ mode: 'coach' })}
+              aria-label="Ask Coach Gemini"
+              className="min-h-[40px] min-w-[36px] flex items-center justify-center rounded-xl text-orange-600 dark:text-orange-400 hover:bg-orange-500/10"
+            >
+              <MessageSquareText className="w-[18px] h-[18px]" />
+            </button>
+            <button
+              onClick={toggleTheme}
+              aria-label="Toggle theme"
+              className="hidden min-[390px]:flex min-h-[40px] min-w-[36px] items-center justify-center rounded-xl text-[#5A6270] dark:text-[#949BA6] hover:bg-slate-100 dark:hover:bg-[#171B22]"
+            >
+              {db.settings.theme === 'dark' ? <Sun className="w-[18px] h-[18px]" /> : <Moon className="w-[18px] h-[18px]" />}
+            </button>
+            <button
+              onClick={() => setShowSettings(true)}
+              aria-label="Open settings"
+              className="min-h-[40px] min-w-[36px] flex items-center justify-center rounded-xl text-[#5A6270] dark:text-[#949BA6] hover:bg-slate-100 dark:hover:bg-[#171B22]"
+            >
+              <Settings className="w-[18px] h-[18px]" />
+            </button>
+          </div>
         </div>
       </header>
 
       {/* MAIN CONTENT VIEWPORT */}
-      <main className="flex-1 lg:pl-64 pb-24 lg:pb-12">
+      <main className="flex-1 min-w-0 w-full max-w-full overflow-x-clip lg:pl-64 pb-[calc(5.25rem+env(safe-area-inset-bottom,0px))] lg:pb-12">
         {storageError && (
-          <div className="mx-4 mt-4 lg:mx-8 p-3 rounded-xl bg-amber-500/15 border border-amber-500/30 text-amber-800 dark:text-amber-200 text-xs flex items-center gap-2">
+          <div className="mx-3 sm:mx-6 mt-3 lg:mx-8 p-3 rounded-xl bg-amber-500/15 border border-amber-500/30 text-amber-800 dark:text-amber-200 text-xs flex items-center gap-2">
             <Activity className="w-4 h-4 shrink-0" />
             <span>Local storage is near capacity. Consider exporting a backup and removing large progress photos.</span>
           </div>
         )}
         {updateInfo?.updateAvailable && (
-          <div className="mx-4 mt-4 lg:mx-8 p-3 rounded-xl bg-orange-500/12 border border-orange-500/35 text-xs flex flex-wrap items-center justify-between gap-2">
-            <span className="flex items-center gap-2 font-semibold text-orange-700 dark:text-orange-300">
+          <div className="mx-3 sm:mx-6 mt-3 lg:mx-8 p-3 rounded-xl bg-orange-500/12 border border-orange-500/35 text-xs flex flex-wrap items-center justify-between gap-2">
+            <span className="flex items-center gap-2 font-semibold text-orange-700 dark:text-orange-300 min-w-0">
               <Download className="w-4 h-4 shrink-0" />
-              Muscle Mania v{updateInfo.latestVersion} is available — verified update keeps all your data safe.
+              <span>Muscle Mania v{updateInfo.latestVersion} is available — verified update keeps all your data safe.</span>
             </span>
             <button
               onClick={() => setShowDownloadPage(true)}
-              className="min-h-[34px] px-3.5 py-1.5 rounded-lg bg-orange-600 text-white text-[11px] font-bold hover:bg-orange-500"
+              className="min-h-[34px] px-3.5 py-1.5 rounded-lg bg-orange-600 text-white text-[11px] font-bold hover:bg-orange-500 shrink-0"
             >
               Update Now
             </button>
           </div>
         )}
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-5 lg:pt-8">{children}</div>
+        <div className="w-full max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 pt-4 lg:pt-8 min-w-0">{children}</div>
       </main>
 
       {/* MOBILE 5-DESTINATION BOTTOM NAVIGATION */}
       <nav
-        className="lg:hidden fixed bottom-0 left-0 right-0 z-40 border-t border-[#E2E5EA] dark:border-[#1E232B] bg-white/95 dark:bg-[#0F1216]/95 backdrop-blur-md pb-safe"
+        className="lg:hidden fixed bottom-0 left-0 right-0 z-40 w-full border-t border-[#E2E5EA] dark:border-[#1E232B] bg-white/95 dark:bg-[#0F1216]/95 backdrop-blur-md pb-safe px-safe"
         aria-label="Bottom Navigation"
       >
-        <div className="grid grid-cols-5 h-16 items-center">
+        <div className="grid grid-cols-5 h-[60px] items-center">
           {NAV_ITEMS.map((item) => {
             const Icon = item.icon;
             const active = activeTab === item.id;
@@ -304,12 +306,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               <button
                 key={item.id}
                 onClick={() => setActiveTab(item.id)}
-                className={`min-h-[48px] flex flex-col items-center justify-center gap-1 transition-colors ${
+                className={`min-h-[48px] min-w-0 px-0.5 flex flex-col items-center justify-center gap-1 transition-colors ${
                   active ? 'text-orange-600 dark:text-orange-400' : 'text-[#5A6270] dark:text-[#949BA6]'
                 }`}
               >
-                <Icon className="w-[21px] h-[21px]" />
-                <span className="text-[10px] font-semibold tracking-tight leading-none">{item.label}</span>
+                <Icon className="w-5 h-5 shrink-0" />
+                <span className="text-[10px] font-semibold tracking-tight leading-none truncate max-w-full">{item.label}</span>
               </button>
             );
           })}
@@ -318,7 +320,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
       {/* TOAST NOTIFICATIONS */}
       {toasts.length > 0 && (
-        <div className="fixed bottom-20 lg:bottom-6 right-4 lg:right-6 z-50 flex flex-col gap-2 max-w-xs w-full pointer-events-none">
+        <div className="fixed bottom-[calc(4.75rem+env(safe-area-inset-bottom,0px))] lg:bottom-6 left-3 right-3 sm:left-auto sm:right-6 z-50 flex flex-col gap-2 sm:max-w-xs pointer-events-none">
           {toasts.map((t) => (
             <div
               key={t.id}

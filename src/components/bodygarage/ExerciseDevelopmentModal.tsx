@@ -273,7 +273,7 @@ export function ExerciseDevelopmentModal({
                 value={tapeInput}
                 onChange={(e) => setTapeInput(e.target.value)}
                 placeholder={`Log ${size.label} (cm)...`}
-                className="flex-1 min-w-[180px] min-h-[42px] px-3 rounded-xl bg-[#F5F6F8] dark:bg-[#171B22] border border-[#E2E5EA] dark:border-[#262C36] font-mono-num"
+                className="w-full sm:w-auto sm:flex-1 min-w-0 min-h-[42px] px-3 rounded-xl bg-[#F5F6F8] dark:bg-[#171B22] border border-[#E2E5EA] dark:border-[#262C36] font-mono-num"
               />
               <button
                 type="submit"

@@ -845,7 +845,7 @@ function DedicatedCoreTrainer({
                     <Timer className="w-3.5 h-3.5 text-orange-500" />
                     <span>{timerRunning ? 'Hold in progress' : elapsedMs > 0 ? 'Paused' : 'Ready to time hold'}</span>
                   </div>
-                  <p className="font-mono-num text-5xl sm:text-6xl font-extrabold text-[#111318] dark:text-white tracking-tight">
+                  <p className="font-mono-num text-4xl sm:text-6xl font-extrabold text-[#111318] dark:text-white tracking-tight">
                     {formatDuration(elapsedSec)}
                     <span className="text-2xl text-[#5A6270] dark:text-[#949BA6]">.{elapsedTenths}</span>
                   </p>
@@ -940,7 +940,7 @@ function DedicatedCoreTrainer({
                       value={repCount}
                       onChange={(e) => setRepCount(Math.max(0, Number(e.target.value) || 0))}
                       aria-label="Repetitions completed"
-                      className="w-24 min-h-[56px] text-center rounded-2xl bg-white dark:bg-[#13161B] border border-[#E2E5EA] dark:border-[#2B323E] font-mono-num text-4xl font-extrabold text-[#111318] dark:text-white focus:outline-none focus:border-orange-500"
+                      className="w-20 sm:w-24 min-h-[52px] sm:min-h-[56px] text-center rounded-2xl bg-white dark:bg-[#13161B] border border-[#E2E5EA] dark:border-[#2B323E] font-mono-num text-3xl sm:text-4xl font-extrabold text-[#111318] dark:text-white focus:outline-none focus:border-orange-500"
                     />
                     <button
                       onClick={() => setRepCount((c) => c + 1)}

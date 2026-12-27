@@ -12,15 +12,15 @@ interface MuscleManiaLogoProps {
 const ICON_SIZES = {
   sm: 'w-7 h-7 rounded-lg',
   md: 'w-9 h-9 rounded-xl',
-  lg: 'w-12 h-12 rounded-2xl',
-  xl: 'w-20 h-20 rounded-3xl',
+  lg: 'w-11 h-11 sm:w-12 sm:h-12 rounded-2xl',
+  xl: 'w-16 h-16 sm:w-20 sm:h-20 rounded-2xl sm:rounded-3xl',
 };
 
 const WORDMARK_SIZES = {
-  sm: 'text-xl leading-none tracking-[0.04em]',
-  md: 'text-2xl leading-none tracking-[0.04em]',
-  lg: 'text-3xl leading-none tracking-[0.05em]',
-  xl: 'text-4xl sm:text-5xl leading-none tracking-[0.06em]',
+  sm: 'text-[17px] min-[360px]:text-xl leading-none tracking-[0.03em]',
+  md: 'text-xl min-[380px]:text-2xl leading-none tracking-[0.04em]',
+  lg: 'text-2xl sm:text-3xl leading-none tracking-[0.05em]',
+  xl: 'text-3xl sm:text-5xl leading-none tracking-[0.06em]',
 };
 
 export function MuscleManiaLogo({
@@ -31,7 +31,7 @@ export function MuscleManiaLogo({
   lightTextOnly = false,
 }: MuscleManiaLogoProps) {
   return (
-    <span className={`inline-flex items-center gap-2.5 min-w-0 ${className}`}>
+    <span className={`inline-flex items-center gap-2 min-[380px]:gap-2.5 min-w-0 max-w-full ${className}`}>
       <img
         src={BRAND_ICON_PATH}
         alt={`${BRAND_NAME} logo`}

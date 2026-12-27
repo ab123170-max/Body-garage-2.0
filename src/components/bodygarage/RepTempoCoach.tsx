@@ -531,7 +531,7 @@ export function RepTempoCoach({ initialExerciseId = 'db_hammer_curl', compactMod
           />
 
           {/* 5-Stage Position Highlight Strip */}
-          <div className="grid grid-cols-5 gap-1.5 text-center">
+          <div className="grid grid-cols-3 min-[390px]:grid-cols-5 gap-1.5 text-center">
             {POSITION_STAGES.map((stage) => {
               const active = phaseState.positionStage === stage;
               return (
@@ -551,7 +551,7 @@ export function RepTempoCoach({ initialExerciseId = 'db_hammer_curl', compactMod
 
           {/* 4-Phase Notation Breakdown + Synchronized Progress Bar */}
           <div className="space-y-2">
-            <div className="grid grid-cols-4 gap-2">
+            <div className="grid grid-cols-2 min-[380px]:grid-cols-4 gap-2">
               {PHASE_KEYS.map((key, idx) => {
                 const dur =
                   idx === 0

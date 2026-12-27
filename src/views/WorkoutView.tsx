@@ -124,17 +124,17 @@ export function WorkoutView() {
   return (
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
-        <div>
-          <h1 className="font-display text-3xl sm:text-4xl font-extrabold tracking-tight text-[#111318] dark:text-white">
+        <div className="min-w-0">
+          <h1 className="font-display text-2xl sm:text-4xl font-extrabold tracking-tight text-[#111318] dark:text-white">
             Workout Programs & Library
           </h1>
-          <p className="text-sm text-[#5A6270] dark:text-[#949BA6] mt-1">
+          <p className="text-xs sm:text-sm text-[#5A6270] dark:text-[#949BA6] mt-1">
             Structured splits A–J, intense bodybuilding routines, and {EXERCISES.length} biomechanically documented exercises.
           </p>
         </div>
 
         {/* Segmented control */}
-        <div className="inline-flex items-center p-1 rounded-xl bg-[#EBECEF] dark:bg-[#161A21] border border-[#E2E5EA] dark:border-[#222730] self-start sm:self-auto overflow-x-auto max-w-full">
+        <div className="inline-flex items-center p-1 rounded-xl bg-[#EBECEF] dark:bg-[#161A21] border border-[#E2E5EA] dark:border-[#222730] self-stretch sm:self-auto scroll-rail max-w-full">
           <button
             onClick={() => setSubTab('programs')}
             className={`min-h-[38px] px-3.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap ${

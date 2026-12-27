@@ -488,7 +488,7 @@ export function ProgressView() {
               </div>
 
               <div className="py-5 text-center rounded-xl bg-[#F5F6F8] dark:bg-[#0F1216] border border-[#E2E5EA] dark:border-[#222730]">
-                <p className="font-mono-num text-5xl font-extrabold text-[#111318] dark:text-white">
+                <p className="font-mono-num text-3xl sm:text-5xl font-extrabold text-[#111318] dark:text-white">
                   {formatDuration(cardioElapsed)}
                 </p>
                 <MetaRow

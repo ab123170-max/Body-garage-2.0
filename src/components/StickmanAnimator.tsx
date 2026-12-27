@@ -1780,14 +1780,14 @@ export function StickmanDemo({
     <div className="rounded-2xl bg-[#EBECEF] dark:bg-[#0E1116] border border-[#E2E5EA] dark:border-[#262C36] overflow-hidden">
       {/* Top Instructional Toolbar */}
       {!compact && (
-        <div className="px-3 py-2 border-b border-[#E2E5EA] dark:border-[#202630] bg-white/80 dark:bg-[#13161B] flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-1" role="group" aria-label="Camera perspective">
+        <div className="px-2.5 sm:px-3 py-2 border-b border-[#E2E5EA] dark:border-[#202630] bg-white/80 dark:bg-[#13161B] flex flex-wrap items-center justify-between gap-1.5">
+          <div className="flex items-center gap-0.5 sm:gap-1" role="group" aria-label="Camera perspective">
             <Camera className="w-3.5 h-3.5 text-[#5A6270] dark:text-[#949BA6] mr-0.5 shrink-0" />
             {(['side', 'front', 'back'] as CameraAngle[]).map((ang) => (
               <button
                 key={ang}
                 onClick={() => setCamera(ang)}
-                className={`min-h-[28px] px-2 rounded-md text-[10px] font-bold uppercase tracking-wide transition-colors ${
+                className={`min-h-[32px] px-2 rounded-md text-[10px] font-bold uppercase tracking-wide transition-colors ${
                   camera === ang
                     ? 'bg-orange-600 text-white'
                     : 'text-[#5A6270] dark:text-[#949BA6] hover:bg-slate-200/70 dark:hover:bg-[#1C2027]'
@@ -1801,24 +1801,25 @@ export function StickmanDemo({
           <div className="flex items-center gap-1 flex-wrap">
             <button
               onClick={() => setShowCompareMistake((v) => !v)}
-              className={`min-h-[28px] px-2 rounded-md text-[10px] font-bold flex items-center gap-1 border transition-colors ${
+              className={`min-h-[32px] px-2 rounded-md text-[10px] font-bold flex items-center gap-1 border transition-colors ${
                 showCompareMistake
                   ? 'bg-red-500/15 border-red-500/50 text-red-600 dark:text-red-300'
                   : 'border-[#E2E5EA] dark:border-[#2C333F] text-[#5A6270] dark:text-[#949BA6]'
               }`}
             >
-              <AlertTriangle className="w-3 h-3" />
-              {showCompareMistake ? 'Hide Mistake' : 'Correct vs Mistake'}
+              <AlertTriangle className="w-3 h-3 shrink-0" />
+              <span className="sm:hidden">{showCompareMistake ? 'Hide' : 'Mistakes'}</span>
+              <span className="hidden sm:inline">{showCompareMistake ? 'Hide Mistake' : 'Correct vs Mistake'}</span>
             </button>
             <button
               onClick={() => setShowBriefing((v) => !v)}
-              className={`min-h-[28px] px-2 rounded-md text-[10px] font-bold flex items-center gap-1 border transition-colors ${
+              className={`min-h-[32px] px-2 rounded-md text-[10px] font-bold flex items-center gap-1 border transition-colors ${
                 showBriefing
                   ? 'bg-sky-500/15 border-sky-500/45 text-sky-700 dark:text-sky-300'
                   : 'border-[#E2E5EA] dark:border-[#2C333F] text-[#5A6270] dark:text-[#949BA6]'
               }`}
             >
-              <BookOpen className="w-3 h-3" /> Guide
+              <BookOpen className="w-3 h-3 shrink-0" /> Guide
             </button>
             <button
               onClick={() => {
@@ -1830,13 +1831,13 @@ export function StickmanDemo({
                 });
               }}
               aria-label={voiceEnabled ? 'Mute voice instructions' : 'Enable voice instructions'}
-              className={`min-h-[28px] px-2 rounded-md text-[10px] font-bold flex items-center gap-1 border transition-colors ${
+              className={`min-h-[32px] px-2 rounded-md text-[10px] font-bold flex items-center gap-1 border transition-colors ${
                 voiceEnabled
                   ? 'bg-emerald-500/15 border-emerald-500/45 text-emerald-700 dark:text-emerald-300'
                   : 'border-[#E2E5EA] dark:border-[#2C333F] text-[#5A6270] dark:text-[#949BA6]'
               }`}
             >
-              {voiceEnabled ? <Volume2 className="w-3 h-3" /> : <VolumeX className="w-3 h-3" />}
+              {voiceEnabled ? <Volume2 className="w-3 h-3 shrink-0" /> : <VolumeX className="w-3 h-3 shrink-0" />}
               Voice
             </button>
           </div>
@@ -1854,18 +1855,16 @@ export function StickmanDemo({
         </div>
       )}
 
-      {/* Main Animated Viewport */}
-      <div className={`relative w-full ${compact ? 'h-40' : showCompareMistake ? 'h-60 sm:h-64' : 'h-60 sm:h-72'} flex items-center justify-center text-[#1C2027] dark:text-[#E5E9F0] px-2`}>
-        {/* Phase & Tempo Badge */}
-        <div className="absolute top-2.5 left-3 text-[11px] font-medium text-[#5A6270] dark:text-[#949BA6] flex items-center gap-1.5 z-10">
-          <span className="font-mono-num text-orange-600 dark:text-orange-400 font-bold">{activeLabel}</span>
+      {/* Non-overlapping Top HUD Row */}
+      <div className="px-2.5 sm:px-3 pt-2 flex flex-wrap items-center justify-between gap-1.5 text-[10px] sm:text-[11px]">
+        <div className="font-medium text-[#5A6270] dark:text-[#949BA6] flex items-center gap-1.5 min-w-0">
+          <span className="font-mono-num text-orange-600 dark:text-orange-400 font-bold truncate">{activeLabel}</span>
           <span aria-hidden="true">·</span>
-          <span className="hidden sm:inline">Tempo {activeTempoLabel}</span>
-          <span className="sm:hidden uppercase text-[10px]">{camera}</span>
+          <span className="hidden sm:inline whitespace-nowrap">Tempo {activeTempoLabel}</span>
+          <span className="sm:hidden uppercase text-[10px] shrink-0">{camera}</span>
         </div>
 
-        {/* Animated Rep Counter & Breathing Pill */}
-        <div className="absolute top-2.5 right-3 flex items-center gap-1.5 z-10">
+        <div className="flex items-center gap-1.5 shrink-0">
           <span
             className={`px-2 py-0.5 rounded-md text-[10px] font-bold flex items-center gap-1 ${
               breathCue.action === 'Exhale'
@@ -1875,27 +1874,30 @@ export function StickmanDemo({
                   : 'bg-emerald-500/20 text-emerald-700 dark:text-emerald-300'
             }`}
           >
-            <Wind className="w-3 h-3" />
+            <Wind className="w-3 h-3 shrink-0" />
             {breathCue.action.toUpperCase()}
           </span>
           {!controlled && (
-            <span className="font-mono-num px-2 py-0.5 rounded-md bg-black/10 dark:bg-white/10 text-[10px] font-bold">
+            <span className="font-mono-num px-2 py-0.5 rounded-md bg-black/10 dark:bg-white/10 text-[10px] font-bold whitespace-nowrap">
               Rep {repCount + (exerciseCompleted ? 0 : 1)}{targetReps > 0 ? `/${targetReps}` : ''}
             </span>
           )}
         </div>
+      </div>
 
-        {/* Side-by-Side Correct vs Incorrect Mistake Mode */}
+      {/* Main Animated Viewport */}
+      <div className={`relative w-full ${compact ? 'min-h-[140px]' : showCompareMistake ? 'min-h-[210px]' : 'min-h-[195px] sm:min-h-[235px]'} flex items-center justify-center text-[#1C2027] dark:text-[#E5E9F0] px-2 py-1`}>
+        {/* Side-by-Side Correct vs Incorrect Mistake Mode (stacks cleanly below 390px) */}
         {showCompareMistake && mistakeResult ? (
-          <div className="w-full h-full grid grid-cols-2 gap-2 pt-8 pb-2">
-            <div className="relative rounded-xl border border-emerald-500/40 bg-emerald-500/5 overflow-hidden flex items-center justify-center">
-              <span className="absolute top-1.5 left-2 text-[9px] font-extrabold uppercase text-emerald-700 dark:text-emerald-300">
+          <div className="w-full grid grid-cols-1 min-[390px]:grid-cols-2 gap-2 py-1">
+            <div className="relative rounded-xl border border-emerald-500/40 bg-emerald-500/5 overflow-hidden flex flex-col items-center justify-center pt-5 pb-1">
+              <span className="absolute top-1 left-2 text-[9px] font-extrabold uppercase text-emerald-700 dark:text-emerald-300">
                 ✓ Correct Form
               </span>
               <StickmanFigureSvg pose={projectedPose} label={label} phase={activePhase} variant="correct" showMuscles={showMuscles} showAngles={false} compact />
             </div>
-            <div className="relative rounded-xl border border-red-500/40 bg-red-500/5 overflow-hidden flex items-center justify-center">
-              <span className="absolute top-1.5 left-2 text-[9px] font-extrabold uppercase text-red-600 dark:text-red-300">
+            <div className="relative rounded-xl border border-red-500/40 bg-red-500/5 overflow-hidden flex flex-col items-center justify-center pt-5 pb-1">
+              <span className="absolute top-1 left-2 text-[9px] font-extrabold uppercase text-red-600 dark:text-red-300">
                 ✕ Common Mistake
               </span>
               <StickmanFigureSvg
@@ -1912,29 +1914,31 @@ export function StickmanDemo({
             </div>
           </div>
         ) : (
-          <StickmanFigureSvg
-            pose={projectedPose}
-            label={label}
-            phase={activePhase}
-            variant="correct"
-            showMuscles={showMuscles}
-            showAngles={!compact}
-            compact={compact}
-          />
+          <div className={`w-full flex items-center justify-center ${compact ? 'max-h-[160px]' : 'max-h-[250px] sm:max-h-[280px]'}`}>
+            <StickmanFigureSvg
+              pose={projectedPose}
+              label={label}
+              phase={activePhase}
+              variant="correct"
+              showMuscles={showMuscles}
+              showAngles={!compact}
+              compact={compact}
+            />
+          </div>
         )}
 
         {/* Rest Interval Overlay */}
         {restRemainingSec !== null && (
-          <div className="absolute inset-0 z-20 bg-[#0D1014]/82 backdrop-blur-sm flex flex-col items-center justify-center text-white gap-2">
+          <div className="absolute inset-0 z-20 bg-[#0D1014]/85 backdrop-blur-sm flex flex-col items-center justify-center text-white gap-2 px-4 text-center">
             <Timer className="w-7 h-7 text-sky-400" />
             <p className="text-xs font-bold uppercase tracking-wider text-sky-300">Rest Interval</p>
-            <p className="font-mono-num text-4xl font-extrabold">{restRemainingSec}s</p>
+            <p className="font-mono-num text-3xl sm:text-4xl font-extrabold">{restRemainingSec}s</p>
             <button
               onClick={() => {
                 setRestRemainingSec(null);
                 setPlaying(true);
               }}
-              className="mt-1 px-3.5 py-1.5 rounded-lg bg-orange-600 text-white text-xs font-bold"
+              className="mt-1 min-h-[38px] px-4 py-1.5 rounded-lg bg-orange-600 text-white text-xs font-bold"
             >
               Skip Rest
             </button>
@@ -1943,52 +1947,52 @@ export function StickmanDemo({
 
         {/* Exercise Complete Overlay */}
         {exerciseCompleted && (
-          <div className="absolute inset-0 z-20 bg-[#0D1014]/85 backdrop-blur-sm flex flex-col items-center justify-center text-white gap-2">
+          <div className="absolute inset-0 z-20 bg-[#0D1014]/88 backdrop-blur-sm flex flex-col items-center justify-center text-white gap-2 px-4 text-center">
             <CheckCircle2 className="w-8 h-8 text-emerald-400" />
             <p className="text-sm font-extrabold text-emerald-300">Set Complete — Great Form!</p>
             <p className="text-xs text-slate-300">{repCount} controlled reps finished</p>
-            <div className="flex items-center gap-2 mt-1">
+            <div className="flex flex-wrap items-center justify-center gap-2 mt-1">
               <button
                 onClick={() => {
                   setExerciseCompleted(false);
                   setRestRemainingSec(defaultRestSec);
                 }}
-                className="px-3 py-1.5 rounded-lg bg-sky-600 text-white text-xs font-bold"
+                className="min-h-[36px] px-3 py-1.5 rounded-lg bg-sky-600 text-white text-xs font-bold"
               >
                 Start {defaultRestSec}s Rest
               </button>
               <button
                 onClick={handleRestart}
-                className="px-3 py-1.5 rounded-lg bg-orange-600 text-white text-xs font-bold"
+                className="min-h-[36px] px-3 py-1.5 rounded-lg bg-orange-600 text-white text-xs font-bold"
               >
                 Replay Set
               </button>
             </div>
           </div>
         )}
+      </div>
 
-        {/* Muscle Legend + Contraction State */}
-        <div className="absolute bottom-2 left-3 right-3 flex items-center justify-between gap-2 text-[10px] text-[#5A6270] dark:text-[#949BA6]">
-          <button
-            onClick={() => setShowMuscles((v) => !v)}
-            className="flex items-center gap-2 hover:opacity-100 opacity-90"
-            title="Toggle muscle highlight"
-          >
-            <span className="inline-flex items-center gap-1">
-              <span className="w-2 h-2 rounded-full bg-orange-500" /> Primary: <strong className="text-[#111318] dark:text-white">{primaryMuscle}</strong>
-            </span>
-            {!compact && (
-              <span className="inline-flex items-center gap-1">
-                <span className="w-2 h-2 rounded-full bg-sky-500" /> Secondary
-              </span>
-            )}
-          </button>
+      {/* Non-overlapping Muscle Legend + Contraction State Row */}
+      <div className="px-2.5 sm:px-3 pb-2 flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-[10px] text-[#5A6270] dark:text-[#949BA6]">
+        <button
+          onClick={() => setShowMuscles((v) => !v)}
+          className="flex flex-wrap items-center gap-x-2 gap-y-0.5 hover:opacity-100 opacity-90 text-left min-w-0"
+          title="Toggle muscle highlight"
+        >
+          <span className="inline-flex items-center gap-1 min-w-0">
+            <span className="w-2 h-2 rounded-full bg-orange-500 shrink-0" /> Primary: <strong className="text-[#111318] dark:text-white truncate">{primaryMuscle}</strong>
+          </span>
           {!compact && (
-            <span className="truncate font-semibold text-orange-600 dark:text-orange-400">
-              {activePhase >= 0.65 ? 'Contracting' : 'Relaxing / Reset'} · {muscleStateLabel}
+            <span className="inline-flex items-center gap-1 shrink-0">
+              <span className="w-2 h-2 rounded-full bg-sky-500 shrink-0" /> Secondary
             </span>
           )}
-        </div>
+        </button>
+        {!compact && (
+          <span className="font-semibold text-orange-600 dark:text-orange-400 break-words">
+            {activePhase >= 0.65 ? 'Contracting' : 'Relaxing / Reset'} · {muscleStateLabel}
+          </span>
+        )}
       </div>
 
       {/* Common Mistake Explanation Bar */}
@@ -2051,11 +2055,11 @@ export function StickmanDemo({
 
       {/* Playback, Speed & Rest Controls */}
       {showControls && (
-        <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 border-t border-[#E2E5EA] dark:border-[#262C36] bg-white/70 dark:bg-[#13161B]">
-          <div className="flex items-center gap-1">
+        <div className="flex flex-wrap items-center justify-between gap-2 px-2.5 sm:px-3 py-2 border-t border-[#E2E5EA] dark:border-[#262C36] bg-white/70 dark:bg-[#13161B]">
+          <div className="flex items-center gap-1 flex-wrap">
             <button
               onClick={() => setPlaying((v) => !v)}
-              className="min-h-[34px] px-3 rounded-lg text-xs font-semibold flex items-center gap-1.5 text-[#111318] dark:text-[#F2F4F7] hover:bg-slate-200/70 dark:hover:bg-[#1C2027] transition-colors"
+              className="min-h-[36px] px-3 rounded-lg text-xs font-semibold flex items-center gap-1.5 text-[#111318] dark:text-[#F2F4F7] hover:bg-slate-200/70 dark:hover:bg-[#1C2027] transition-colors"
             >
               {playing ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
               {playing ? 'Pause' : 'Play'}
@@ -2063,7 +2067,7 @@ export function StickmanDemo({
             <button
               onClick={handleRestart}
               aria-label="Replay animation from start"
-              className="min-h-[34px] px-2.5 flex items-center justify-center gap-1 rounded-lg text-xs font-semibold text-[#5A6270] dark:text-[#949BA6] hover:bg-slate-200/70 dark:hover:bg-[#1C2027] transition-colors"
+              className="min-h-[36px] px-2.5 flex items-center justify-center gap-1 rounded-lg text-xs font-semibold text-[#5A6270] dark:text-[#949BA6] hover:bg-slate-200/70 dark:hover:bg-[#1C2027] transition-colors"
             >
               <RotateCcw className="w-3.5 h-3.5" />
               <span className="hidden sm:inline">Replay</span>
@@ -2074,20 +2078,20 @@ export function StickmanDemo({
                   setPlaying(false);
                   setRestRemainingSec(defaultRestSec);
                 }}
-                className="min-h-[34px] px-2.5 flex items-center justify-center gap-1 rounded-lg text-[11px] font-semibold text-sky-700 dark:text-sky-300 hover:bg-sky-500/10"
+                className="min-h-[36px] px-2.5 flex items-center justify-center gap-1 rounded-lg text-[11px] font-semibold text-sky-700 dark:text-sky-300 hover:bg-sky-500/10"
               >
                 <Timer className="w-3.5 h-3.5" />
                 Rest {defaultRestSec}s
               </button>
             )}
           </div>
-          <div className="flex items-center gap-1">
+          <div className="flex items-center gap-0.5 sm:gap-1 flex-wrap">
             {(compact ? [0.5, 1] : [0.25, 0.5, 0.75, 1, 1.5]).map((s) => (
               <button
                 key={s}
                 onClick={() => setSpeed(s)}
                 title={s <= 0.75 ? `Slow motion (${s}×)` : `Speed ${s}×`}
-                className={`min-h-[30px] px-2 rounded-md text-[10px] font-mono-num font-bold transition-colors ${
+                className={`min-h-[32px] px-2 rounded-md text-[10px] font-mono-num font-bold transition-colors ${
                   speed === s
                     ? 'bg-orange-600 text-white'
                     : 'text-[#5A6270] dark:text-[#949BA6] hover:bg-slate-200/70 dark:hover:bg-[#1C2027]'

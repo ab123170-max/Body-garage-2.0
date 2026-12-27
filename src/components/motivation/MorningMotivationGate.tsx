@@ -177,7 +177,7 @@ export function MorningMotivationGate({
       />
       <div className="fixed inset-0 bg-gradient-to-t from-[#0B0D10] via-[#0B0D10]/75 to-[#0B0D10]/60" />
 
-      <div className="relative z-10 w-full max-w-2xl mx-auto px-5 py-7 min-h-screen flex flex-col justify-between gap-6">
+      <div className="relative z-10 w-full max-w-2xl mx-auto px-3.5 sm:px-5 pt-[calc(1.25rem+env(safe-area-inset-top,0px))] pb-[calc(1.5rem+env(safe-area-inset-bottom,0px))] px-safe min-h-[100dvh] flex flex-col justify-between gap-5">
         {/* Top bar */}
         <div className="flex items-center justify-between gap-3">
           <div className="min-w-0 space-y-0.5">
@@ -217,7 +217,7 @@ export function MorningMotivationGate({
           /* STEP 1: MORNING MOOD CHECK-IN */
           <div className="my-auto space-y-6">
             <div className="space-y-2 text-center sm:text-left">
-              <h1 className="font-display text-3xl sm:text-5xl font-extrabold tracking-tight leading-tight text-white">
+              <h1 className="font-display text-2xl min-[380px]:text-3xl sm:text-5xl font-extrabold tracking-tight leading-tight text-white">
                 {greeting}
               </h1>
               <p className="text-base sm:text-lg text-slate-200 font-medium">
@@ -301,7 +301,7 @@ export function MorningMotivationGate({
                   </span>
                 </div>
 
-                <p className="font-display text-2xl sm:text-4xl font-extrabold tracking-tight text-orange-400 leading-[1.08]">
+                <p className="font-display text-xl min-[380px]:text-2xl sm:text-4xl font-extrabold tracking-tight text-orange-400 leading-[1.08]">
                   {bundle.slogan}
                 </p>
               </div>
@@ -343,7 +343,7 @@ export function MorningMotivationGate({
                   {language === 'ne' ? 'बलियो बनौं — कसरत सुरु गरौं' : "LET'S GET STRONGER"}
                 </button>
 
-                <div className="grid grid-cols-5 gap-2">
+                <div className="grid grid-cols-3 min-[400px]:grid-cols-5 gap-1.5 sm:gap-2">
                   <button
                     onClick={() => void handleSaveFavourite()}
                     className={`min-h-[44px] rounded-xl border text-[10px] sm:text-xs font-semibold flex flex-col items-center justify-center gap-0.5 transition-colors ${

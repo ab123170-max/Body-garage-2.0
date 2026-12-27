@@ -21,6 +21,7 @@ import {
 import { useApp } from '../../context/AppContext';
 import { NavTab } from '../../types/fitness';
 import { getSyncStatusLabel } from '../../engines/syncEngine';
+import { MuscleManiaLogo } from '../brand/MuscleManiaLogo';
 
 const NAV_ITEMS: { id: NavTab; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
   { id: 'home', label: 'Home', icon: Home },
@@ -72,12 +73,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     <div className="min-h-screen flex flex-col lg:flex-row bg-[#F5F6F8] dark:bg-[#0B0D10] text-[#111318] dark:text-[#F2F4F7]">
       {/* DESKTOP SIDEBAR */}
       <aside className="hidden lg:flex lg:w-64 lg:flex-col lg:fixed lg:inset-y-0 border-r border-[#E2E5EA] dark:border-[#1E232B] bg-white dark:bg-[#0F1216] z-30">
-        <div className="px-6 py-6 flex items-center justify-between">
+        <div className="px-5 py-5 flex items-center justify-between">
           <button
             onClick={() => setActiveTab('home')}
-            className="font-display text-3xl font-extrabold tracking-tight text-[#111318] dark:text-white whitespace-nowrap shrink-0 text-left"
+            className="text-left min-w-0 hover:opacity-90 transition-opacity"
+            aria-label="Muscle Mania Home"
           >
-            MuscleMania
+            <MuscleManiaLogo size="md" showTagline />
           </button>
         </div>
 
@@ -210,9 +212,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       <header className="lg:hidden sticky top-0 z-30 h-[52px] px-4 flex items-center justify-between border-b border-[#E2E5EA] dark:border-[#1E232B] bg-white/90 dark:bg-[#0B0D10]/90 backdrop-blur-md">
         <button
           onClick={() => setActiveTab('home')}
-          className="font-display text-2xl font-extrabold tracking-tight text-[#111318] dark:text-white whitespace-nowrap shrink-0"
+          className="text-left shrink-0 hover:opacity-90 transition-opacity"
+          aria-label="Muscle Mania Home"
         >
-          MuscleMania
+          <MuscleManiaLogo size="sm" />
         </button>
         <div className="flex items-center gap-0.5 shrink-0">
           <button
@@ -275,7 +278,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <div className="mx-4 mt-4 lg:mx-8 p-3 rounded-xl bg-orange-500/12 border border-orange-500/35 text-xs flex flex-wrap items-center justify-between gap-2">
             <span className="flex items-center gap-2 font-semibold text-orange-700 dark:text-orange-300">
               <Download className="w-4 h-4 shrink-0" />
-              Body Garage v{updateInfo.latestVersion} is available — verified update keeps all your data safe.
+              Muscle Mania v{updateInfo.latestVersion} is available — verified update keeps all your data safe.
             </span>
             <button
               onClick={() => setShowDownloadPage(true)}

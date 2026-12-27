@@ -235,7 +235,7 @@ export function buildSopJourney(db: DatabaseState): SopStageDefinition[] {
       order: 1,
       title: 'Welcome & Orientation',
       shortTitle: 'Welcome',
-      summary: 'Learn how Body Garage guides every decision so you never have to guess in the gym.',
+      summary: 'Learn how Muscle Mania guides every decision so you never have to guess in the gym.',
       instructions:
         'Review how the four pillars work together: your Profile & Assessment set your starting point, Muscle Intelligence shows what is recovered, Rep Tempo guides your exact speed, and Daily Check-Ins keep progress safe.',
       whyImportant: 'Knowing the full workflow removes confusion and prevents random workouts or early overtraining.',
@@ -260,7 +260,7 @@ export function buildSopJourney(db: DatabaseState): SopStageDefinition[] {
       shortTitle: 'Profile',
       summary: 'Enter your age, height, weight, target weight, and experience level.',
       instructions:
-        'Open the Assessment tab and confirm your personal measurements. Body Garage uses these strictly on your device to calculate conservative starting loads and realistic calorie baselines.',
+        'Open the Assessment tab and confirm your personal measurements. Muscle Mania uses these strictly on your device to calculate conservative starting loads and realistic calorie baselines.',
       whyImportant: 'A 55 kg beginner and a 90 kg advanced lifter need very different starting weights and recovery expectations.',
       actionItems: [
         `Check age (${db.profile.age}), height (${db.profile.heightCm} cm), and weight (${db.profile.currentWeightKg} kg).`,
@@ -282,7 +282,7 @@ export function buildSopJourney(db: DatabaseState): SopStageDefinition[] {
       summary: 'Record current strength baselines and any joint pain or movement limitations.',
       instructions:
         'Fill in approximate push-ups, pull-ups, plank hold, and mark any sensitive joints (shoulder, knee, lower back, wrist, elbow, ankle). Leave unknown lifts at 0 — I will use safe estimates.',
-      whyImportant: 'Flagging limitations lets Body Garage swap unsafe exercises automatically before your first session.',
+      whyImportant: 'Flagging limitations lets Muscle Mania swap unsafe exercises automatically before your first session.',
       actionItems: [
         'Enter honest current abilities (no need to max out).',
         `Check limitations (currently flagged: ${db.adaptiveAssessment.limitations.length || 'none'}).`,
@@ -323,7 +323,7 @@ export function buildSopJourney(db: DatabaseState): SopStageDefinition[] {
       order: 5,
       title: 'Training Program Selection',
       shortTitle: 'Program',
-      summary: 'Let Body Garage build your adaptive multi-day training split automatically.',
+      summary: 'Let Muscle Mania build your adaptive multi-day training split automatically.',
       instructions:
         'Verify your assigned weekly split under the 7-Day Schedule tab. Compound movements come first while you are fresh, followed by targeted accessories and core.',
       whyImportant: 'Structured sequencing prevents overlapping fatigued muscles on consecutive days.',
@@ -344,7 +344,7 @@ export function buildSopJourney(db: DatabaseState): SopStageDefinition[] {
       order: 6,
       title: 'Equipment Selection',
       shortTitle: 'Equipment',
-      summary: 'Tell Body Garage exactly what gear you have access to right now.',
+      summary: 'Tell Muscle Mania exactly what gear you have access to right now.',
       instructions:
         'Toggle every available equipment type in Assessment or Quick Equipment on Today’s Plan. Training at home with only bodyweight or dumbbells? Uncheck machines and barbells.',
       whyImportant: 'You will never be assigned a machine or barbell exercise you cannot physically perform.',
@@ -435,7 +435,7 @@ export function buildSopJourney(db: DatabaseState): SopStageDefinition[] {
       summary: 'Follow the repeatable 14-step checklist every time you train.',
       instructions:
         'Switch to the "Daily Workout SOP" view inside this hub to check off warm-up, exercise review, weight/sets/reps/tempo check, logging, rest timer, cool-down, and honest post-workout feedback.',
-      whyImportant: 'Repeatable habits make workouts faster, safer, and give Body Garage accurate data to coach you.',
+      whyImportant: 'Repeatable habits make workouts faster, safer, and give Muscle Mania accurate data to coach you.',
       actionItems: [
         'Follow all 14 steps during your workout today.',
         'Log actual weights, reps, difficulty, and any pain honestly.',
@@ -588,7 +588,7 @@ export function buildDailyWorkoutSop(db: DatabaseState): {
       step: 9,
       title: 'Start exercise',
       whatToDo: 'Tap START WORKOUT on Today’s Plan for guided timers, animations, and crash-proof auto-save.',
-      whyItMatters: 'Stay focused on one set at a time while Body Garage tracks elapsed time and calories.',
+      whyItMatters: 'Stay focused on one set at a time while Muscle Mania tracks elapsed time and calories.',
       aiTip: 'Pause or swap any exercise immediately if equipment is busy or joints feel irritated.',
       targetTab: 'today',
       actionLabel: 'Start Session',
@@ -599,7 +599,7 @@ export function buildDailyWorkoutSop(db: DatabaseState): {
       title: 'Record completed sets',
       whatToDo: 'Log your actual weight lifted and clean reps completed after each set — never guess later.',
       whyItMatters: 'Honest logging powers accurate progressive overload and weekly volume charts.',
-      aiTip: 'Body Garage never increases your load automatically when form breaks down.',
+      aiTip: 'Muscle Mania never increases your load automatically when form breaks down.',
       targetTab: 'today',
       actionLabel: 'Log Sets',
       autoCompleted: Boolean(manualChecks[10] || loggedToday),

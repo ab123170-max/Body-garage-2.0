@@ -163,7 +163,7 @@ export function WorkoutView() {
                 : 'text-[#5A6270] dark:text-[#949BA6] hover:text-[#111318] dark:hover:text-white'
             }`}
           >
-            Body Garage AI
+            Muscle Mania AI
           </button>
           <button
             onClick={() => setSubTab('academy')}

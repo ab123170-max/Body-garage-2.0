@@ -1025,7 +1025,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           adaptiveSchedule: generateAdaptiveSchedule(updatedDb),
         };
       });
-      toast('Body Garage assessment saved & adaptive schedule rebuilt', 'success');
+      toast('Muscle Mania assessment saved & adaptive schedule rebuilt', 'success');
     },
     [toast]
   );

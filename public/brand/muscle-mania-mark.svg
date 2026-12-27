@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none">
+  <defs>
+    <linearGradient id="mmOrange" x1="16" y1="16" x2="112" y2="112" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FB923C" />
+      <stop offset="100%" stop-color="#EA580C" />
+    </linearGradient>
+    <linearGradient id="mmSteel" x1="0" y1="0" x2="128" y2="128" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" />
+      <stop offset="100%" stop-color="#CBD5E1" />
+    </linearGradient>
+  </defs>
+  <rect width="128" height="128" rx="28" fill="#0B0D10" />
+  <circle cx="64" cy="64" r="50" stroke="url(#mmOrange)" stroke-width="4" stroke-opacity="0.35" />
+  <!-- Bold stylized M -->
+  <path d="M28 74V31L64 60L100 31V74H86V52L64 70L42 52V74H28Z" fill="url(#mmOrange)" stroke="url(#mmSteel)" stroke-width="1.5" stroke-linejoin="round" />
+  <!-- Barbell -->
+  <rect x="20" y="79" width="88" height="8" rx="3" fill="url(#mmSteel)" />
+  <rect x="26" y="66" width="11" height="34" rx="4" fill="url(#mmOrange)" />
+  <rect x="17" y="71" width="7" height="24" rx="3" fill="url(#mmOrange)" />
+  <rect x="91" y="66" width="11" height="34" rx="4" fill="url(#mmOrange)" />
+  <rect x="104" y="71" width="7" height="24" rx="3" fill="url(#mmOrange)" />
+</svg>

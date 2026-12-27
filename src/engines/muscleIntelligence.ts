@@ -719,7 +719,7 @@ export function evaluateMultiSessionDoubleProgression(
       targetRepsMax: maxReps,
       setsDelta: 0,
       restDeltaSec: 0,
-      reason: `Great work hitting ${maxReps} reps across all sets once! Because Body Garage never jumps weight after a single workout, repeat ${latest.topWeightKg > 0 ? `${latest.topWeightKg} kg` : 'this level'} cleanly one more session to unlock the next increase.`,
+      reason: `Great work hitting ${maxReps} reps across all sets once! Because Muscle Mania never jumps weight after a single workout, repeat ${latest.topWeightKg > 0 ? `${latest.topWeightKg} kg` : 'this level'} cleanly one more session to unlock the next increase.`,
       previousSessionSummary,
       nextTargetLabel:
         latest.topWeightKg > 0

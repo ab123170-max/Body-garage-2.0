@@ -451,7 +451,7 @@ export function AcademyStandardsPanel({
         <div className="flex items-start gap-2.5 text-xs text-amber-900 dark:text-amber-200">
           <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-amber-600 dark:text-amber-400" />
           <p className="leading-relaxed">
-            Official physical standards change by country, recruitment year, age, and applicant category. MuscleMania <strong>never invents official standards</strong> — enter verified criteria from your recruitment notice below, and keep them separate from recommended practice targets.
+            Official physical standards change by country, recruitment year, age, and applicant category. Muscle Mania <strong>never invents official standards</strong> — enter verified criteria from your recruitment notice below, and keep them separate from recommended practice targets.
           </p>
         </div>
         <button

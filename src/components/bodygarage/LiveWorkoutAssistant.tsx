@@ -1049,7 +1049,7 @@ export function LiveWorkoutAssistant({
     const session: WorkoutSession = {
       id: sessionId,
       programId: `body_garage_${liveWorkout.programId}`,
-      title: `Body Garage: ${liveWorkout.title}`,
+      title: `Muscle Mania: ${liveWorkout.title}`,
       startedAt,
       finishedAt,
       durationSec: Math.max(60, elapsedSec),

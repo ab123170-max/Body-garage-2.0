@@ -1,5 +1,8 @@
 {
-  "appName": "Body Garage 2.0",
+  "appName": "Muscle Mania",
+  "appTitle": "MUSCLE MANIA",
+  "tagline": "Train Hard. Build Muscle. Transform Yourself.",
+  "apkDisplayName": "Muscle Mania v2.1.0",
   "appId": "com.bodygarage.app",
   "version": "2.1.0",
   "androidVersionCode": 210,
@@ -16,9 +19,9 @@
   "verified": false,
   "channel": "official-latest",
   "releaseNotes": [
+    "Rebranded to MUSCLE MANIA — Train Hard. Build Muscle. Transform Yourself. — across web and Android with new logo, launcher icon, and animated splash screen.",
+    "Preserves existing Android package ID (com.bodygarage.app) and all local user data for seamless in-place upgrades.",
     "Centralized official release system ensuring GitHub, Vercel, and in-app downloads serve the exact same verified version.",
-    "Universal APK updater with real SHA-256 checksum & APK package verification that preserves all user data.",
-    "Beginner-friendly 10-point exercise coaching with slow 0.5x demonstrations, Practice Mode, and calm Beginner Coaching Mode.",
-    "Shared version manifest, conflict-free offline sync engine, and stale-cache protection."
+    "Upgraded Stickman Exercise Demonstration Engine with front/side/back angles, muscle contraction highlights, mistake comparisons, and voice coaching."
   ]
 }

@@ -19,6 +19,7 @@ import { ActiveAlarmOverlay } from './components/bodygarage/ActiveAlarmOverlay';
 import { MorningMotivationGate } from './components/motivation/MorningMotivationGate';
 import { DailyMotivationHub } from './components/motivation/DailyMotivationHub';
 import { TransformationPlannerModal } from './components/transformation/TransformationPlannerModal';
+import { MuscleManiaSplash } from './components/brand/MuscleManiaSplash';
 import { getProgramById } from './data/programs';
 
 function MainRouter() {
@@ -108,6 +109,7 @@ function MainRouter() {
 export default function App() {
   return (
     <AppProvider>
+      <MuscleManiaSplash />
       <MainRouter />
     </AppProvider>
   );

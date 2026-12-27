@@ -305,7 +305,7 @@ export function BodyGarageView({ initialTab }: { initialTab?: BodyGarageTab }) {
       <div className="flex flex-col md:flex-row md:items-end justify-between gap-3">
         <div>
           <p className="text-[11px] font-bold uppercase tracking-wider text-orange-600 dark:text-orange-400">
-            Body Garage · Adaptive Decision Engine
+            Muscle Mania · Adaptive Decision Engine
           </p>
           <h1 className="font-display text-3xl sm:text-4xl font-extrabold tracking-tight text-[#111318] dark:text-white">
             AI Personal Trainer
@@ -1347,7 +1347,7 @@ function AssessmentPanel({
             4. Current Strength Baseline (Optional — Used for Starting Weights)
           </h2>
           <p className="text-xs text-[#5A6270] dark:text-[#949BA6] mt-0.5">
-            Leave 0 if unknown — Body Garage will assign a conservative beginner calibration load instead of guessing.
+            Leave 0 if unknown — Muscle Mania will assign a conservative beginner calibration load instead of guessing.
           </p>
         </div>
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
@@ -2141,7 +2141,7 @@ function AdaptiveCoachPanel({
       <div className="flex items-center justify-between gap-2">
         <div>
           <h2 className="text-base font-bold text-[#111318] dark:text-white flex items-center gap-1.5">
-            <Brain className="w-4 h-4 text-orange-500" /> Body Garage AI Coach
+            <Brain className="w-4 h-4 text-orange-500" /> Muscle Mania AI Coach
           </h2>
           <p className="text-xs text-[#5A6270] dark:text-[#949BA6]">
             Explains decisions, adjusts loads safely, and automatically falls back to the offline deterministic engine when AI is unavailable.
@@ -2186,7 +2186,7 @@ function AdaptiveCoachPanel({
             >
               {msg.role === 'trainer' && (
                 <p className="text-[10px] font-bold uppercase tracking-wider text-orange-600 dark:text-orange-400 mb-1">
-                  {msg.source === 'gemini' ? 'Body Garage · Gemini Enhanced' : 'Body Garage · Deterministic Engine'}
+                  {msg.source === 'gemini' ? 'Muscle Mania · Gemini Enhanced' : 'Muscle Mania · Deterministic Engine'}
                 </p>
               )}
               {msg.role === 'trainer' ? (
@@ -2223,7 +2223,7 @@ function AdaptiveCoachPanel({
         <button
           type="submit"
           disabled={sending || !input.trim()}
-          aria-label="Send message to Body Garage coach"
+          aria-label="Send message to Muscle Mania coach"
           className="min-h-[44px] min-w-[44px] px-4 rounded-xl bg-orange-600 hover:bg-orange-500 disabled:opacity-40 text-white flex items-center justify-center"
         >
           <Send className="w-4 h-4" />

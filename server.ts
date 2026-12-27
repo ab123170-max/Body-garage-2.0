@@ -345,7 +345,7 @@ function buildMentorSystemInstruction(mode: string, userContext?: string): strin
   };
 
   const base = [
-    'You are Coach Gemini inside the MuscleMania fitness & bodybuilding app.',
+    'You are Coach Gemini inside the Muscle Mania fitness & bodybuilding app.',
     modeGuidance[mode] || modeGuidance.coach,
     'Safety rules: Never diagnose medical conditions or injuries. If the user reports sharp pain, dizziness, or injury, advise stopping the aggravating movement, reducing load, and consulting a qualified healthcare professional.',
     'When recommending exercises, techniques, or stretching/mobility routines, proactively use Google Search to include real, verified YouTube video links when helpful.',
@@ -499,7 +499,7 @@ async function startServer() {
             '- Do NOT fabricate logged intake; note when logs are missing or sparse.',
           ].join('\n'),
           system_instruction:
-            'You are a practical sports nutrition coach inside Body Garage. Return strictly valid JSON matching the requested schema. Prioritize sustainability, protein distribution, fiber, and safe hydration.',
+            'You are a practical sports nutrition coach inside Muscle Mania. Return strictly valid JSON matching the requested schema. Prioritize sustainability, protein distribution, fiber, and safe hydration.',
           generation_config: { thinking_level: 'low' },
           response_format: {
             type: 'text',
@@ -998,7 +998,7 @@ async function startServer() {
           model: MODEL_NAME,
           input: prompt,
           system_instruction:
-            'You are GEMINI TRAINER, an evidence-based, safety-first personal fitness trainer inside Body Garage. Return strictly valid JSON matching the requested schema. Never diagnose medical issues or advise training through sharp pain.',
+            'You are GEMINI TRAINER, an evidence-based, safety-first personal fitness trainer inside Muscle Mania. Return strictly valid JSON matching the requested schema. Never diagnose medical issues or advise training through sharp pain.',
           generation_config: { thinking_level: 'low' },
           response_format: {
             type: 'text',
@@ -1181,7 +1181,7 @@ async function startServer() {
             'Scientific rules: Never fabricate activation percentages, never assume muscle growth from lifted weight alone, clearly distinguish actual measured data from AI estimates, never claim curls only create shape or presses only create size.',
           ].join('\n'),
           system_instruction:
-            'You are Body Garage Exercise-Wise AI Coach. Return strictly valid JSON matching the schema. When safety hold is YES, progressionAction must be hold, deload, or technique_focus and nextWeightKg must not exceed currentWeekTopWeightKg.',
+            'You are Muscle Mania Exercise-Wise AI Coach. Return strictly valid JSON matching the schema. When safety hold is YES, progressionAction must be hold, deload, or technique_focus and nextWeightKg must not exceed currentWeekTopWeightKg.',
           generation_config: { thinking_level: 'low' },
           response_format: {
             type: 'text',
@@ -1306,7 +1306,7 @@ async function startServer() {
             `Recorded Metrics: ${metricsJson}`,
           ].join('\n'),
           system_instruction:
-            'You are GEMINI TRAINER, an objective sports-science analyst inside Body Garage. Return strictly valid JSON matching the schema. Never fabricate progress, PRs, or medical diagnoses.',
+            'You are GEMINI TRAINER, an objective sports-science analyst inside Muscle Mania. Return strictly valid JSON matching the schema. Never fabricate progress, PRs, or medical diagnoses.',
           generation_config: { thinking_level: 'low' },
           response_format: {
             type: 'text',
@@ -1424,7 +1424,7 @@ async function startServer() {
             .filter(Boolean)
             .join('\n\n'),
           system_instruction:
-            'You are GEMINI TRAINER inside Body Garage — an evidence-based, safety-first personal trainer, progression manager, and fitness monitor. ' +
+            'You are GEMINI TRAINER inside Muscle Mania — an evidence-based, safety-first personal trainer, progression manager, and fitness monitor. ' +
             'Rules: (1) ONLY reference facts present in the provided Recorded Trainee Context. NEVER pretend to learn from unrecorded workouts, measurements, or history. If data is sparse, explicitly state so. ' +
             '(2) Prioritize safety: NEVER recommend training through sharp pain, increasing workout intensity simply to burn more calories, or increasing load when pain, poor recovery, or sloppy form is logged. ' +
             '(3) Recommend exact starting weights from previous successful logs when asked (e.g., if previous weight was 5 kg, start at 5 kg). If user cannot complete target reps, advise maintaining weight and reducing reps with controlled form. ' +
@@ -1482,7 +1482,7 @@ async function startServer() {
       }
     }
     return {
-      appName: 'Body Garage 2.0',
+      appName: 'Muscle Mania',
       appId: 'com.bodygarage.app',
       version: '2.1.0',
       androidVersionCode: 210,
@@ -1572,6 +1572,9 @@ async function startServer() {
           const payload: Record<string, unknown> = {
             ...localManifest,
             ...(remoteMeta || {}),
+            appName: 'Muscle Mania',
+            appTitle: 'MUSCLE MANIA',
+            tagline: 'Train Hard. Build Muscle. Transform Yourself.',
             appId: 'com.bodygarage.app',
             version: typeof remoteMeta?.version === 'string' ? remoteMeta.version : cleanTag || localManifest.version,
             releasedAt:
@@ -1727,7 +1730,7 @@ async function startServer() {
               `Progress: ${totalWorkouts} workouts logged, ${streakDays}-day streak, weight ${currentWeightKg} kg -> target ${targetWeightKg} kg.`,
               previousMessages.length > 0 ? `Avoid repeating: ${JSON.stringify(previousMessages)}` : '',
               'Tone rules: Match the mood warmly (lazy = 10-min action start, tired = gentle/recovery-aware, sad = compassionate, frustrated = reassuring, confident = performance challenge, motivated = high-energy). Never shame or invent fake achievements.',
-              'Include: quote (1-2 sentences), author (e.g. "Body Garage Coach" if original), slogan (3-6 bold words), poemTitle, poem (4 short uplifting lines), coachMessage (2-3 crisp sentences tied to real progress), and todayChallenge (one achievable action).',
+              'Include: quote (1-2 sentences), author (e.g. "Muscle Mania Coach" if original), slogan (3-6 bold words), poemTitle, poem (4 short uplifting lines), coachMessage (2-3 crisp sentences tied to real progress), and todayChallenge (one achievable action).',
             ]
               .filter(Boolean)
               .join('\n');
@@ -1737,7 +1740,7 @@ async function startServer() {
           model: MODEL_NAME,
           input: prompt,
           system_instruction:
-            'You are the supportive Body Garage Daily Motivation & Accountability Coach. Respond strictly with valid JSON matching the requested schema. Zero guilt, zero shaming, zero medical diagnosis.',
+            'You are the supportive Muscle Mania Daily Motivation & Accountability Coach. Respond strictly with valid JSON matching the requested schema. Zero guilt, zero shaming, zero medical diagnosis.',
           generation_config: { thinking_level: 'low' },
           response_format: {
             type: 'text',
@@ -1779,7 +1782,7 @@ async function startServer() {
         model: MODEL_NAME,
         generatedAt: new Date().toISOString(),
         quote: String(parsed.quote || '').slice(0, 260),
-        author: String(parsed.author || 'Body Garage Coach').slice(0, 80),
+        author: String(parsed.author || 'Muscle Mania Coach').slice(0, 80),
         slogan: String(parsed.slogan || '').slice(0, 80),
         poemTitle: String(parsed.poemTitle || '').slice(0, 80),
         poem: String(parsed.poem || '').slice(0, 420),
@@ -1856,7 +1859,7 @@ async function startServer() {
           model: MODEL_NAME,
           input: prompt,
           system_instruction:
-            'You are the Body Garage Automatic Body Transformation Coach. Respond strictly with valid JSON matching the requested schema. Evidence-based, compassionate, safety-first, zero guilt, zero medical diagnosis.',
+            'You are the Muscle Mania Automatic Body Transformation Coach. Respond strictly with valid JSON matching the requested schema. Evidence-based, compassionate, safety-first, zero guilt, zero medical diagnosis.',
           generation_config: { thinking_level: 'low' },
           response_format: {
             type: 'text',
@@ -1977,7 +1980,7 @@ async function startServer() {
   }
 
   app.listen(PORT, '0.0.0.0', () => {
-    console.log(`MuscleMania server listening on http://0.0.0.0:${PORT}`);
+    console.log(`Muscle Mania server listening on http://0.0.0.0:${PORT}`);
   });
 }
 

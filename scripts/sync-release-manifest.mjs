@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 /**
- * Centralized release manifest checker & writer for Body Garage.
+ * Centralized release manifest checker & writer for Muscle Mania.
  * Ensures package.json, public/version.json, src/config/appVersion.ts,
- * and Capacitor configs always agree on version, versionCode, and appId.
+ * and Capacitor configs always agree on version, versionCode, and preserved appId (com.bodygarage.app).
  *
  * Usage:
  *   node scripts/sync-release-manifest.mjs --check

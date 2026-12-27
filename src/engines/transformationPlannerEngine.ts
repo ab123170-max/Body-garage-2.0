@@ -1250,7 +1250,7 @@ export function buildWeeklyAnalysisAndCorrections(
       type: 'missed_workout',
       severity: 'info',
       title: 'Missed Workout — Smooth Schedule Shift',
-      explanation: 'Missing a day happens to everyone. Body Garage will NEVER restart your entire programme or punish you with double workouts.',
+      explanation: 'Missing a day happens to everyone. Muscle Mania will NEVER restart your entire programme or punish you with double workouts.',
       recommendedAction: 'Shift remaining workouts forward by 1 day and continue right where you left off.',
       actionType: 'shift_schedule',
     });

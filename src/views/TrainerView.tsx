@@ -417,7 +417,7 @@ export function TrainerView() {
             </div>
             <div>
               <h2 className="text-base font-bold text-[#111318] dark:text-white">
-                Body Garage AI Adaptive Trainer
+                Muscle Mania AI Adaptive Trainer
               </h2>
               <p className="text-xs text-[#5A6270] dark:text-[#949BA6] mt-0.5 leading-relaxed">
                 Automatic exercise selection, calculated starting weights, progressive overload, safety swaps, muscle recovery monitoring, and weekly reports across 9 specialized programs.
@@ -428,7 +428,7 @@ export function TrainerView() {
             onClick={() => setShowBodyGarage(true)}
             className="min-h-[44px] px-5 rounded-xl bg-orange-600 hover:bg-orange-500 text-white text-xs font-semibold flex items-center gap-2 whitespace-nowrap shrink-0 self-start sm:self-auto"
           >
-            <Brain className="w-4 h-4" /> Open Body Garage
+            <Brain className="w-4 h-4" /> Open AI Trainer
           </button>
         </div>
 

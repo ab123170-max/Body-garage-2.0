@@ -30,6 +30,7 @@ import {
   lbToKg,
 } from '../engines/science';
 import { ModalSheet } from '../components/ui/Primitives';
+import { MuscleManiaLogo } from '../components/brand/MuscleManiaLogo';
 
 const GOAL_OPTIONS: {
   id: GoalType;
@@ -489,11 +490,16 @@ export function OnboardingModal() {
     <ModalSheet
       open={showOnboarding}
       onClose={() => setShowOnboarding(false)}
-      title={db.profile.onboardingCompleted ? 'Edit Profile' : 'Welcome · Profile Setup'}
+      title={db.profile.onboardingCompleted ? 'Edit Profile · Muscle Mania' : 'Welcome to MUSCLE MANIA'}
       subtitle={`Step ${step} of ${TOTAL_STEPS} (${STEP_LABELS[step - 1]}) · ${progressPct}% complete`}
       maxWidth="max-w-xl"
     >
       <div className="space-y-5 overflow-x-hidden">
+        {!db.profile.onboardingCompleted && step === 1 && (
+          <div className="rounded-2xl bg-[#0B0D10] border border-orange-500/30 px-4 py-3.5 flex items-center justify-between gap-3">
+            <MuscleManiaLogo size="md" showTagline lightTextOnly />
+          </div>
+        )}
         {/* Step Progress Indicator */}
         <div className="space-y-2">
           <div className="h-2 rounded-full bg-slate-200 dark:bg-[#222730] overflow-hidden">

@@ -45,7 +45,7 @@ function hasValidZipHeader(bytes: Uint8Array): boolean {
 }
 
 /**
- * Downloads the official verified Body Garage APK via the centralized same-origin proxy
+ * Downloads the official verified Muscle Mania APK via the centralized same-origin proxy
  * (/api/releases/apk, which enforces the official GitHub host allowlist), verifies
  * APK archive magic bytes, file size, and SHA-256 checksum (when published), and hands
  * the verified package to the Android Package Installer WITHOUT uninstalling or clearing
@@ -81,7 +81,7 @@ export async function downloadVerifyAndInstallApk(
       percent: 10,
       bytesDownloaded: 0,
       totalBytes: release.apkSizeBytes || 0,
-      message: 'Downloading official latest Body Garage APK…',
+      message: 'Downloading official latest Muscle Mania APK…',
     });
 
     const response = await fetch(downloadEndpoint, { cache: 'no-store' });

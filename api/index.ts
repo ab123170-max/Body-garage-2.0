@@ -50,7 +50,7 @@ async function generate(input: string, system_instruction: string, options: Reco
   } as never);
 }
 const mentorInstruction = (mode: string, context: string) => [
-  'You are Coach Gemini inside Body Garage 2.0, an evidence-based fitness coach.',
+  'You are Coach Gemini inside Muscle Mania, an evidence-based fitness coach.',
   'Give clear, beginner-friendly, practical advice. Use short headings and bullets.',
   'Never invent workout logs or claim to have observed form. Do not diagnose injuries.',
   'If sharp pain, dizziness, chest pain or unusual breathlessness occurs, tell the user to stop and seek appropriate medical help.',
@@ -176,7 +176,7 @@ async function handle(request: Request) {
     if (route === 'motivation/generate') {
       const lang = body.language === 'ne' ? 'Nepali' : 'English';
       const prompt = 'Write a personalized ' + (body.mode === 'delay_reminder' ? 'short, kind workout delay reminder' : 'morning fitness motivation package') + ' in ' + lang + '. Mood: ' + String(body.mood || 'motivated') + '. Goal: ' + String(body.fitnessGoal || 'fitness') + '. Progress provided: ' + JSON.stringify({ totalWorkouts: body.totalWorkouts, streakDays: body.streakDays, currentWeightKg: body.currentWeightKg, targetWeightKg: body.targetWeightKg }) + '. Never shame or invent achievements. Return JSON with coachMessage, quote, author, slogan, poemTitle, poem, todayChallenge.';
-      const out = await generate(prompt, 'You are the supportive Body Garage daily motivation coach. Return valid JSON only.', { response_format: { type: 'text', mime_type: 'application/json' } });
+      const out = await generate(prompt, 'You are the supportive Muscle Mania daily motivation coach. Return valid JSON only.', { response_format: { type: 'text', mime_type: 'application/json' } });
       const p = safeParse<any>(out.output_text);
       if (!p) return json({ error: 'Gemini returned an invalid motivation response.', code: 'INVALID_JSON' }, 502);
       return json({ model: MODEL, generatedAt: new Date().toISOString(), ...p });

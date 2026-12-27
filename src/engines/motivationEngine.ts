@@ -158,7 +158,7 @@ export function buildProgressSummary(db: DatabaseState, language: 'en' | 'ne' = 
   }
 
   if (totalWorkouts === 0) {
-    return `Goal: ${goalLabel}. Log your very first workout today to start your Body Garage streak.`;
+    return `Goal: ${goalLabel}. Log your very first workout today to start your Muscle Mania streak.`;
   }
   const weightNote =
     Math.abs(diff) < 0.3
@@ -271,7 +271,7 @@ export function selectLocalMotivationBundle(params: {
     source: 'offline_template',
     greeting: getTimeGreeting(db.profile.name, language),
     quote: chosenQuote.quote,
-    author: chosenQuote.author || 'Body Garage Coach',
+    author: chosenQuote.author || 'Muscle Mania Coach',
     slogan: chosenSlogan,
     poemTitle: chosenPoem.title,
     poem: chosenPoem.poem,
@@ -369,7 +369,7 @@ export async function generateAndSaveDailyMotivation(params: {
             ...finalBundle,
             source: 'gemini_ai',
             quote: data.quote,
-            author: data.author || 'Body Garage AI Coach',
+            author: data.author || 'Muscle Mania AI Coach',
             slogan: data.slogan || finalBundle.slogan,
             poemTitle: data.poemTitle || finalBundle.poemTitle,
             poem: data.poem || finalBundle.poem,
@@ -424,7 +424,7 @@ export function stopSpeakingMotivation(): void {
 
 /**
  * Generates a downloadable/shareable high-resolution PNG Motivational Poster/Wallpaper
- * featuring the local gym background, quote, slogan, author, and Body Garage branding.
+ * featuring the local gym background, quote, slogan, author, and Muscle Mania branding.
  */
 export async function renderMotivationPosterCanvas(bundle: DailyMotivationBundle): Promise<Blob | null> {
   if (typeof document === 'undefined') return null;
@@ -471,7 +471,7 @@ export async function renderMotivationPosterCanvas(bundle: DailyMotivationBundle
   ctx.fillRect(72, 76, 84, 8);
   ctx.fillStyle = '#F2F4F7';
   ctx.font = 'bold 34px system-ui, -apple-system, sans-serif';
-  ctx.fillText('BODY GARAGE', 72, 134);
+  ctx.fillText('MUSCLE MANIA', 72, 134);
   ctx.fillStyle = '#FDBA74';
   ctx.font = '600 24px system-ui, -apple-system, sans-serif';
   ctx.fillText(bundle.dateISO, W - 220, 134);
@@ -539,18 +539,18 @@ export async function downloadMotivationPoster(bundle: DailyMotivationBundle): P
 }
 
 export async function shareMotivationPosterOrText(bundle: DailyMotivationBundle): Promise<'shared' | 'copied' | 'failed'> {
-  const text = `${bundle.slogan}\n\n"${bundle.quote}" — ${bundle.author}\n\nBody Garage Daily Motivation`;
+  const text = `${bundle.slogan}\n\n"${bundle.quote}" — ${bundle.author}\n\nMuscle Mania Daily Motivation`;
   try {
     if (typeof navigator !== 'undefined' && navigator.share) {
       const blob = await renderMotivationPosterCanvas(bundle);
       if (blob && typeof File !== 'undefined') {
-        const file = new File([blob], `body-garage-${bundle.dateISO}.png`, { type: 'image/png' });
+        const file = new File([blob], `muscle-mania-${bundle.dateISO}.png`, { type: 'image/png' });
         if ((navigator as Navigator & { canShare?: (d: { files: File[] }) => boolean }).canShare?.({ files: [file] })) {
-          await navigator.share({ title: 'Body Garage Motivation', text, files: [file] });
+          await navigator.share({ title: 'Muscle Mania Motivation', text, files: [file] });
           return 'shared';
         }
       }
-      await navigator.share({ title: 'Body Garage Motivation', text });
+      await navigator.share({ title: 'Muscle Mania Motivation', text });
       return 'shared';
     }
     if (typeof navigator !== 'undefined' && navigator.clipboard) {

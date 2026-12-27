@@ -22,7 +22,7 @@ const FORBIDDEN_SECRET_KEYS = new Set([
 
 export interface FullLocalBackupEnvelope {
   format: typeof BACKUP_FORMAT;
-  app: 'Body Garage';
+  app: 'Muscle Mania' | 'Body Garage';
   appId: 'com.bodygarage.app';
   exportedAt: string;
   schemaVersion: number;
@@ -122,7 +122,7 @@ export async function buildFullBackupEnvelope(dbState: DatabaseState): Promise<F
 
   return {
     format: BACKUP_FORMAT,
-    app: 'Body Garage',
+    app: 'Muscle Mania',
     appId: 'com.bodygarage.app',
     exportedAt: new Date().toISOString(),
     schemaVersion: LOCAL_DB_SCHEMA_VERSION,
@@ -269,10 +269,10 @@ export async function restoreBackupFromText(
       return { ok: true, dbState: nextState, tablesRestored: count, checksumVerified };
     }
 
-    // Backwards-compatible import for older MuscleMania JSON backups
+    // Backwards-compatible import for older Body Garage / MuscleMania JSON backups
     const legacyState = parseImportJSON(innerJson);
     if (!legacyState) {
-      return { ok: false, error: 'Invalid Body Garage backup file format.' };
+      return { ok: false, error: 'Invalid Muscle Mania backup file format.' };
     }
     return { ok: true, dbState: legacyState, tablesRestored: 0, checksumVerified: false };
   } catch {

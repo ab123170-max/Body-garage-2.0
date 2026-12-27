@@ -1,4 +1,4 @@
-name: Build Body Garage Android APK (Delegates to Official Release Pipeline)
+name: Build Muscle Mania Android APK (Delegates to Official Release Pipeline)
 
 # Unified release architecture:
 # All APK builds MUST go through the single canonical workflow

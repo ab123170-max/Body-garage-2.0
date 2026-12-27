@@ -146,7 +146,7 @@ export function GuidedSopHub({ onNavigateTab, initialView = 'journey' }: GuidedS
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
           <div>
             <p className="text-[11px] font-bold uppercase tracking-wider text-orange-600 dark:text-orange-400 flex items-center gap-1.5">
-              <Compass className="w-3.5 h-3.5" /> Body Garage · Step-by-Step User SOP
+              <Compass className="w-3.5 h-3.5" /> Muscle Mania · Step-by-Step User SOP
             </p>
             <h2 className="font-display text-2xl sm:text-3xl font-extrabold text-[#111318] dark:text-white mt-0.5">
               Guided Training Standard Operating Procedure

@@ -18,6 +18,7 @@ import { extractYouTubeIdFromInput } from '../engines/videoSearch';
 import { downloadBackupFile, estimateStorageBytes, parseImportJSON } from '../storage/database';
 import { getStorageEstimateInfo, StorageEstimateInfo } from '../storage/indexedDb';
 import {
+  ANDROID_APP_ID,
   ANDROID_VERSION_CODE,
   APP_RELEASE_NOTES,
   APP_VERSION,
@@ -26,6 +27,7 @@ import {
 import { getSyncStatusLabel } from '../engines/syncEngine';
 import { ModalSheet } from '../components/ui/Primitives';
 import { LocalDatabasePanel } from '../components/settings/LocalDatabasePanel';
+import { MuscleManiaLogo } from '../components/brand/MuscleManiaLogo';
 
 export function SettingsModal() {
   const {
@@ -298,11 +300,18 @@ export function SettingsModal() {
         {/* Local-First 13-Table Relational Database Center */}
         <LocalDatabasePanel />
 
-        {/* Version, Sync & APK Updates */}
+        {/* About, Version, Sync & APK Updates */}
         <section className="space-y-3 pt-4 border-t border-[#E2E5EA] dark:border-[#262C36]">
+          <div className="rounded-2xl bg-[#0B0D10] border border-orange-500/30 p-3.5 flex items-center justify-between gap-3">
+            <MuscleManiaLogo size="md" showTagline lightTextOnly />
+            <div className="text-right shrink-0">
+              <p className="font-mono-num text-xs font-bold text-white">v{APP_VERSION}</p>
+              <p className="text-[10px] text-white/60 font-mono">{ANDROID_APP_ID}</p>
+            </div>
+          </div>
           <div className="flex items-center justify-between gap-2">
             <h4 className="text-xs font-bold text-[#5A6270] dark:text-[#949BA6] flex items-center gap-1.5">
-              <Smartphone className="w-3.5 h-3.5" /> Version, Sync & APK Updates
+              <Smartphone className="w-3.5 h-3.5" /> About, Version, Sync & APK Updates
             </h4>
             <span className="font-mono-num text-[11px] font-semibold text-[#111318] dark:text-white">
               v{APP_VERSION} ({ANDROID_VERSION_CODE})

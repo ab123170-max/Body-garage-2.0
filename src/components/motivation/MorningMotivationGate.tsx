@@ -11,6 +11,7 @@ import {
   X,
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
+import { MuscleManiaLogo } from '../brand/MuscleManiaLogo';
 import { MORNING_MOOD_CARDS, MOTIVATION_IMAGES } from '../../data/motivationalContent';
 import { MoodOption } from '../../types/localDb';
 import {
@@ -179,9 +180,9 @@ export function MorningMotivationGate({
       <div className="relative z-10 w-full max-w-2xl mx-auto px-5 py-7 min-h-screen flex flex-col justify-between gap-6">
         {/* Top bar */}
         <div className="flex items-center justify-between gap-3">
-          <div className="min-w-0">
-            <p className="font-display text-lg font-extrabold tracking-tight text-white">BODY GARAGE</p>
-            <p className="text-[11px] text-orange-300 font-semibold">{todayLabel}</p>
+          <div className="min-w-0 space-y-0.5">
+            <MuscleManiaLogo size="sm" lightTextOnly />
+            <p className="text-[11px] text-orange-300 font-semibold pl-0.5">{todayLabel}</p>
           </div>
           <div className="flex items-center gap-2 shrink-0">
             <div className="flex rounded-lg border border-white/20 bg-black/40 overflow-hidden">

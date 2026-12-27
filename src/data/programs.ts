@@ -4,7 +4,7 @@ export const WORKOUT_PROGRAMS: WorkoutProgram[] = [
   {
     id: 'prog_mm_hypertrophy',
     code: 'MM',
-    name: 'MuscleMania Hypertrophy Protocol',
+    name: 'Muscle Mania Hypertrophy Protocol',
     category: 'hypertrophy',
     tagline: 'High-volume bodybuilding split built for maximal muscle fiber hypertrophy',
     description:

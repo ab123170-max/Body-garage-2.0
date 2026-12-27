@@ -22,9 +22,10 @@ import { formatBytes } from '../engines/updateChecker';
 import { ApkUpdateProgress, downloadVerifyAndInstallApk } from '../engines/apkUpdater';
 import { useApp } from '../context/AppContext';
 import { ModalSheet } from '../components/ui/Primitives';
+import { MuscleManiaLogo } from '../components/brand/MuscleManiaLogo';
 
 /**
- * Single Official Download & Universal Update Page for Body Garage.
+ * Single Official Download & Universal Update Page for Muscle Mania.
  * Every download / update button across GitHub, Vercel, Settings, and update banners
  * routes through this centralized page and the exact same latest verified release.
  */
@@ -86,20 +87,21 @@ export function DownloadPageModal() {
       onClose={() => {
         if (!isBusy) setShowDownloadPage(false);
       }}
-      title="Official Body Garage Download & Updates"
-      subtitle="Single verified release source shared across GitHub, Vercel & Android APK"
+      title="Official Muscle Mania Download & Updates"
+      subtitle="Train Hard. Build Muscle. Transform Yourself. · Verified release shared across GitHub, Vercel & Android"
       maxWidth="max-w-xl"
     >
       <div className="space-y-4 text-xs">
         {/* Release Summary Card */}
         <div className="rounded-2xl bg-[#F5F6F8] dark:bg-[#171B22] border border-[#E2E5EA] dark:border-[#262C36] p-4 space-y-3">
           <div className="flex flex-wrap items-start justify-between gap-3">
-            <div>
+            <div className="space-y-1.5">
+              <MuscleManiaLogo size="sm" />
               <p className="text-[10px] font-bold uppercase tracking-wider text-orange-600 dark:text-orange-400">
                 Official Latest Release
               </p>
               <h3 className="font-display text-2xl font-extrabold text-[#111318] dark:text-white">
-                Body Garage v{displayVersion}
+                Muscle Mania v{displayVersion}
                 <span className="ml-2 font-mono-num text-xs font-semibold text-[#5A6270] dark:text-[#949BA6]">
                   (build {displayCode})
                 </span>

@@ -257,7 +257,7 @@ export function LocalDatabasePanel() {
           </button>
         </div>
         <p className="text-[10px] text-[#5A6270] dark:text-[#949BA6]">
-          Passphrase is never saved. Use this encrypted file to safely transfer your Body Garage database to a new phone.
+          Passphrase is never saved. Use this encrypted file to safely transfer your Muscle Mania database to a new phone.
         </p>
       </div>
 

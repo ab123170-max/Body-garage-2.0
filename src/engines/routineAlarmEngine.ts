@@ -679,9 +679,9 @@ export function generateRoutineIcsCalendar(items: RoutineItem[]): string {
   const lines = [
     'BEGIN:VCALENDAR',
     'VERSION:2.0',
-    'PRODID:-//Body Garage//Daily Routine Alarms//EN',
+    'PRODID:-//Muscle Mania//Daily Routine Alarms//EN',
     'CALSCALE:GREGORIAN',
-    'X-WR-CALNAME:Body Garage Daily Routine',
+    'X-WR-CALNAME:Muscle Mania Daily Routine',
   ];
 
   for (const it of items) {

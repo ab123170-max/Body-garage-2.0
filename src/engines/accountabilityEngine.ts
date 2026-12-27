@@ -456,7 +456,7 @@ export async function dispatchAccountabilityReminderIfDue(params: {
   });
 
   // Deliver via browser Notification API + optional Capacitor LocalNotifications + voice + vibration
-  sendSystemNotification('Body Garage Accountability Coach', message, `bg-accountability-${snap.stage}`);
+  sendSystemNotification('Muscle Mania Accountability Coach', message, `bg-accountability-${snap.stage}`);
   if (settings.vibrationEnabled && typeof navigator !== 'undefined' && 'vibrate' in navigator) {
     try {
       navigator.vibrate([120, 60, 120]);
@@ -484,7 +484,7 @@ export async function dispatchAccountabilityReminderIfDue(params: {
         notifications: [
           {
             id: Math.floor(Date.now() % 100000),
-            title: 'Body Garage Coach',
+            title: 'Muscle Mania Coach',
             body: message,
             schedule: { at: new Date(Date.now() + 1000) },
           },

@@ -143,7 +143,7 @@ export function HomeView() {
             src={APP_IMAGES[activeProgram.coverImageKey]}
             alt={activeProgram.name}
             className="absolute inset-0 w-full h-full object-cover"
-            fallbackTitle="MuscleMania Training"
+            fallbackTitle="Muscle Mania Training"
           />
           <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/55 to-black/25" />
           <div className="relative z-10 p-6 sm:p-8 flex flex-col justify-end gap-3">
@@ -353,7 +353,7 @@ export function HomeView() {
               Missed Today&apos;s Scheduled Window: {missedWorkoutToday.title}
             </p>
             <p className="text-amber-800/90 dark:text-amber-200/80 mt-0.5">
-              You can still train now, condense to a short session, or reschedule to recovery inside Body Garage.
+              You can still train now, condense to a short session, or reschedule to recovery inside Muscle Mania.
             </p>
           </div>
           <button
@@ -431,7 +431,7 @@ export function HomeView() {
           </div>
           <div>
             <h3 className="text-sm font-bold text-[#111318] dark:text-white">
-              Body Garage · AI Adaptive Personal Trainer
+              Muscle Mania · AI Adaptive Personal Trainer
             </h3>
             <p className="text-xs text-[#5A6270] dark:text-[#949BA6] mt-0.5">
               Automatic daily workouts, intelligent weight selection, progressive overload, safety swaps, and recovery-driven scheduling.
@@ -442,7 +442,7 @@ export function HomeView() {
           onClick={openBodyGarage}
           className="min-h-[42px] px-4 rounded-xl bg-orange-600 hover:bg-orange-500 text-white text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap shrink-0 self-start sm:self-auto"
         >
-          Open Body Garage <ArrowRight className="w-3.5 h-3.5" />
+          Open AI Trainer <ArrowRight className="w-3.5 h-3.5" />
         </button>
       </div>
 

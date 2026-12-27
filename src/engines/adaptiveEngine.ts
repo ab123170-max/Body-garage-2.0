@@ -1399,5 +1399,5 @@ export function answerTrainerDeterministically(question: string, db: DatabaseSta
     return `You are on **${program.name}**. Today’s session is **${todayPlan.title}** (~${todayPlan.estimatedMinutes} min, ${todayPlan.exercises.length} exercises).\n\n${todayPlan.coachBriefing}\n\nRecord your actual weight, reps, effort (1–5), technique quality, and any pain after each exercise so my next prescription adapts accurately.`;
   }
 
-  return `Body Garage is running in **Deterministic Coach Mode** on ${program.name}. Recorded data: ${db.workoutSessions.length} workouts, ${db.exerciseFeedback.length} exercise feedback entries. Complete today’s assigned workout or ask about recovery, plateaus, weight rationale, or your weekly report.`;
+  return `Muscle Mania is running in **Deterministic Coach Mode** on ${program.name}. Recorded data: ${db.workoutSessions.length} workouts, ${db.exerciseFeedback.length} exercise feedback entries. Complete today’s assigned workout or ask about recovery, plateaus, weight rationale, or your weekly report.`;
 }

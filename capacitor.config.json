@@ -1,8 +1,9 @@
 {
   "appId": "com.bodygarage.app",
-  "appName": "Body Garage",
+  "appName": "Muscle Mania",
   "webDir": "dist",
   "android": {
-    "allowMixedContent": false
+    "allowMixedContent": false,
+    "backgroundColor": "#0B0D10"
   }
 }

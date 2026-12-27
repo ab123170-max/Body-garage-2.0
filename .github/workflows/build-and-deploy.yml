@@ -1,4 +1,4 @@
-name: Build, Verify & Publish Official Body Garage Release
+name: Build, Verify & Publish Official Muscle Mania Release
 
 on:
   push:
@@ -50,7 +50,7 @@ jobs:
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
           echo "version_code=$CODE" >> "$GITHUB_OUTPUT"
           echo "commit_sha=$SHORT_SHA" >> "$GITHUB_OUTPUT"
-          echo "Official release pipeline: Body Garage v${VERSION} (code ${CODE}, commit ${SHORT_SHA})"
+          echo "Official release pipeline: Muscle Mania v${VERSION} (code ${CODE}, commit ${SHORT_SHA})"
 
       - name: Build production web bundle (dist/)
         env:
@@ -115,6 +115,46 @@ jobs:
             npx cap add android
           fi
           npx cap sync android
+
+      - name: Apply Muscle Mania launcher name, icons & splash screen assets
+        run: |
+          # Ensure Android app launcher name is Muscle Mania while package ID stays com.bodygarage.app
+          STRINGS="android/app/src/main/res/values/strings.xml"
+          if [ -f "$STRINGS" ]; then
+            sed -i 's|<string name="app_name">[^<]*</string>|<string name="app_name">Muscle Mania</string>|g' "$STRINGS"
+            sed -i 's|<string name="title_activity_main">[^<]*</string>|<string name="title_activity_main">Muscle Mania</string>|g' "$STRINGS"
+            cat "$STRINGS"
+          fi
+
+          # Ensure ImageMagick is available to generate crisp mipmap launcher icons & splash drawables
+          if ! command -v convert >/dev/null 2>&1; then
+            sudo apt-get update -qq && sudo apt-get install -y -qq imagemagick
+          fi
+
+          ICON_SRC="public/brand/muscle-mania-icon-512.png"
+          SPLASH_SRC="public/brand/muscle-mania-splash.jpg"
+          RES_DIR="android/app/src/main/res"
+
+          if [ -f "$ICON_SRC" ]; then
+            mkdir -p "${RES_DIR}/values"
+            printf '<?xml version="1.0" encoding="utf-8"?>\n<resources>\n    <color name="ic_launcher_background">#0B0D10</color>\n</resources>\n' > "${RES_DIR}/values/ic_launcher_background.xml"
+            for spec in "mipmap-mdpi:48:108" "mipmap-hdpi:72:162" "mipmap-xhdpi:96:216" "mipmap-xxhdpi:144:324" "mipmap-xxxhdpi:192:432"; do
+              DIR=$(echo "$spec" | cut -d: -f1)
+              SZ=$(echo "$spec" | cut -d: -f2)
+              FG=$(echo "$spec" | cut -d: -f3)
+              mkdir -p "${RES_DIR}/${DIR}"
+              convert "$ICON_SRC" -resize "${SZ}x${SZ}" "${RES_DIR}/${DIR}/ic_launcher.png"
+              convert "$ICON_SRC" -resize "${SZ}x${SZ}" "${RES_DIR}/${DIR}/ic_launcher_round.png"
+              convert -size "${FG}x${FG}" xc:"#0B0D10" \( "$ICON_SRC" -resize "$((FG * 72 / 100))x$((FG * 72 / 100))" \) -gravity center -composite "${RES_DIR}/${DIR}/ic_launcher_foreground.png"
+            done
+          fi
+
+          if [ -f "$SPLASH_SRC" ]; then
+            mkdir -p "${RES_DIR}/drawable" "${RES_DIR}/drawable-port-xxxhdpi" "${RES_DIR}/drawable-land-xxxhdpi"
+            convert "$SPLASH_SRC" -resize 1080x1920^ -gravity center -extent 1080x1920 "${RES_DIR}/drawable/splash.png"
+            convert "$SPLASH_SRC" -resize 1080x1920^ -gravity center -extent 1080x1920 "${RES_DIR}/drawable-port-xxxhdpi/splash.png"
+            convert "$SPLASH_SRC" -resize 1920x1080^ -gravity center -extent 1920x1080 "${RES_DIR}/drawable-land-xxxhdpi/splash.png"
+          fi
 
       - name: Inject matching versionName, versionCode & signing config
         id: gradle_cfg
@@ -185,9 +225,11 @@ jobs:
 
           AAPT2=$(find "$ANDROID_HOME/build-tools" -name aapt2 2>/dev/null | sort -V | tail -n 1 || true)
           if [ -n "$AAPT2" ]; then
-            BADGING=$("$AAPT2" dump badging "$RAW_APK" | head -n 5)
+            BADGING=$("$AAPT2" dump badging "$RAW_APK" | head -n 30)
             echo "$BADGING"
             echo "$BADGING" | grep -q "name='com.bodygarage.app'" || (echo "ERROR: Package ID mismatch!" && exit 1)
+            echo "$BADGING" | grep -q "application-label:'Muscle Mania'" || (echo "ERROR: Launcher name is not Muscle Mania!" && exit 1)
+            echo "Verified package ID (com.bodygarage.app) AND launcher label (Muscle Mania)."
           fi
 
           APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner 2>/dev/null | sort -V | tail -n 1 || true)
@@ -195,8 +237,9 @@ jobs:
             "$APKSIGNER" verify --print-certs "$RAW_APK" | head -n 10
           fi
 
+          # Preserve canonical BodyGarage-latest.apk for existing redirects AND publish MuscleMania-v*.apk
           cp "$RAW_APK" release-assets/BodyGarage-latest.apk
-          cp "$RAW_APK" "release-assets/BodyGarage-v${APP_VERSION}.apk"
+          cp "$RAW_APK" "release-assets/MuscleMania-v${APP_VERSION}.apk"
           SHA=$(sha256sum release-assets/BodyGarage-latest.apk | awk '{print $1}')
           echo "sha256=$SHA" >> "$GITHUB_OUTPUT"
 
@@ -220,21 +263,24 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ needs.verify-and-build-web.outputs.app_version }}
-          name: Body Garage v${{ needs.verify-and-build-web.outputs.app_version }} (Official Latest)
+          name: Muscle Mania v${{ needs.verify-and-build-web.outputs.app_version }} (Official Latest)
           make_latest: "true"
           draft: false
           prerelease: false
           generate_release_notes: true
           body: |
-            ## Official Verified Body Garage Release — v${{ needs.verify-and-build-web.outputs.app_version }}
+            ## Official Verified MUSCLE MANIA Release — v${{ needs.verify-and-build-web.outputs.app_version }}
+
+            *Train Hard. Build Muscle. Transform Yourself.*
 
             - **Canonical Download URL (Always Latest):** `https://github.com/${{ github.repository }}/releases/latest/download/BodyGarage-latest.apk`
+            - **Launcher Display Name:** `Muscle Mania`
             - **Package ID:** `com.bodygarage.app` (installs directly over existing version — preserves all data!)
             - **Build Commit:** `${{ needs.verify-and-build-web.outputs.commit_sha }}`
             - **SHA-256:** `${{ steps.verify.outputs.sha256 }}`
           files: |
             release-assets/BodyGarage-latest.apk
-            release-assets/BodyGarage-v${{ needs.verify-and-build-web.outputs.app_version }}.apk
+            release-assets/MuscleMania-v${{ needs.verify-and-build-web.outputs.app_version }}.apk
             release-assets/BodyGarage-latest.apk.sha256
             release-assets/latest-release.json
 

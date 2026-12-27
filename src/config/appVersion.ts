@@ -1,6 +1,6 @@
 /**
- * Single shared version, release, and platform configuration for BOTH Body Garage Web App
- * and Body Garage Android APK (Capacitor wrapper over the exact same dist/).
+ * Single shared version, release, and platform configuration for BOTH Muscle Mania Web App
+ * and Muscle Mania Android APK (Capacitor wrapper over the exact same dist/).
  *
  * All download buttons, update checks, and GitHub Actions releases reference these
  * exact canonical constants so outdated APK links are never distributed.
@@ -26,10 +26,10 @@ export const ALLOWED_APK_HOSTS = new Set([
 ]);
 
 export const APP_RELEASE_NOTES = [
+  'Rebranded to MUSCLE MANIA — Train Hard. Build Muscle. Transform Yourself. — across web and Android with new logo, launcher icon, and animated splash screen.',
+  'Preserves existing Android package ID (com.bodygarage.app) and all local user data for seamless in-place upgrades.',
   'Centralized official release system ensuring GitHub, Vercel, and in-app downloads serve the exact same verified version.',
-  'Universal APK updater with real SHA-256 checksum & APK package verification that preserves all user data.',
-  'Beginner-friendly 10-point exercise coaching with slow 0.5x demonstrations, Practice Mode, and calm Beginner Coaching Mode.',
-  'Shared version manifest, conflict-free offline sync engine, and stale-cache protection.',
+  'Upgraded Stickman Exercise Demonstration Engine with front/side/back angles, muscle contraction highlights, mistake comparisons, and voice coaching.',
 ];
 
 export type RuntimePlatform = 'android_apk' | 'web';

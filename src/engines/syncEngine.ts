@@ -176,13 +176,18 @@ export function mergeDatabaseStates(local: DatabaseState, remote: DatabaseState)
     schemaVersion: Math.max(local.schemaVersion, remote.schemaVersion),
     profile: winnerProfile,
     workoutSessions: mergeById(local.workoutSessions, remote.workoutSessions, (s) => s.finishedAt).sort(
-      (a, b) => new Date(a.finishedAt).getTime() - new Date(b.finishedAt).getTime()
+      (a, b) => new Date(b.finishedAt).getTime() - new Date(a.finishedAt).getTime()
     ),
-    weightRecords: mergeById(local.weightRecords, remote.weightRecords, (w) => w.date),
+    weightRecords: mergeById(local.weightRecords, remote.weightRecords, (w) => w.date).sort((a, b) =>
+      a.date.localeCompare(b.date)
+    ),
     foodLogs: mergeById(local.foodLogs, remote.foodLogs, (f) => f.timestamp),
     customFoods: mergeById(local.customFoods, remote.customFoods),
-    bodyMeasurements: mergeById(local.bodyMeasurements, remote.bodyMeasurements, (m) => m.date),
-    activityRecords: mergeById(local.activityRecords, remote.activityRecords, (a) => a.date),
+    bodyMeasurements: mergeById(local.bodyMeasurements, remote.bodyMeasurements, (m) => m.date).sort((a, b) =>
+      a.date.localeCompare(b.date)
+    ),
+    progressPhotos: mergeById(local.progressPhotos, remote.progressPhotos, (p) => p.date),
+    activityRecords: mergeById(local.activityRecords, remote.activityRecords, (a) => a.timestamp || a.date),
     coreTrainerLogs: mergeById(local.coreTrainerLogs, remote.coreTrainerLogs, (l) => l.timestamp),
     runningSessions: mergeById(local.runningSessions, remote.runningSessions, (r) => r.finishedAt),
     exerciseFeedback: mergeById(local.exerciseFeedback, remote.exerciseFeedback, (f) => f.timestamp),
@@ -198,6 +203,10 @@ export function mergeDatabaseStates(local: DatabaseState, remote: DatabaseState)
     adaptiveSchedule: mergeById(local.adaptiveSchedule, remote.adaptiveSchedule, (d) => d.generatedAt).sort(
       (a, b) => a.date.localeCompare(b.date)
     ),
+    customProgramDays: {
+      ...(remote.customProgramDays || {}),
+      ...(local.customProgramDays || {}),
+    },
     videoOverrides: (() => {
       const merged: NonNullable<DatabaseState['videoOverrides']> = {
         ...(remote.videoOverrides || {}),

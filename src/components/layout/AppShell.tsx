@@ -1,6 +1,7 @@
-import React from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   Activity,
+  Bell,
   Cloud,
   CloudOff,
   Download,
@@ -9,12 +10,12 @@ import {
   Home,
   MessageSquareText,
   Moon,
-  PlayCircle,
   Settings,
   Sparkles,
   Sun,
   Target,
   TrendingUp,
+  User,
   Utensils,
   X,
 } from 'lucide-react';
@@ -22,11 +23,14 @@ import { useApp } from '../../context/AppContext';
 import { NavTab } from '../../types/fitness';
 import { getSyncStatusLabel } from '../../engines/syncEngine';
 import { MuscleManiaLogo } from '../brand/MuscleManiaLogo';
+import { NotificationsSheet } from '../home/NotificationsSheet';
+import { buildSyncedTrainerDraft, getSyncedDashboardSnapshot } from '../../engines/workoutSyncEngine';
+import { checkMissedScheduledWorkout } from '../../engines/workoutMonitoringEngine';
+import { assessDeloadStatus } from '../../engines/progression';
 
 const NAV_ITEMS: { id: NavTab; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
   { id: 'home', label: 'Home', icon: Home },
-  { id: 'trainer', label: 'Train', icon: PlayCircle },
-  { id: 'workout', label: 'Plan', icon: Dumbbell },
+  { id: 'trainer', label: 'Train & Plan', icon: Dumbbell },
   { id: 'nutrition', label: 'Nutrition', icon: Utensils },
   { id: 'progress', label: 'Progress', icon: TrendingUp },
 ];
@@ -42,6 +46,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     setShowTransformationPlanner,
     setShowOnboarding,
     openMentor,
+    launchTrainerWithWorkout,
     updateSettings,
     updateProfile,
     toasts,
@@ -50,6 +55,22 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     syncMeta,
     updateInfo,
   } = useApp();
+
+  const [showNotifications, setShowNotifications] = useState(false);
+
+  const alertCount = useMemo(() => {
+    let n = 0;
+    if (checkMissedScheduledWorkout(db)) n += 1;
+    if (assessDeloadStatus(db.workoutSessions).recommendDeload) n += 1;
+    if (updateInfo?.updateAvailable) n += 1;
+    return n;
+  }, [db, updateInfo?.updateAvailable]);
+
+  const handleLaunchTodayFromAlert = () => {
+    const { activeProgram, todayDay } = getSyncedDashboardSnapshot(db);
+    if (!todayDay) return;
+    launchTrainerWithWorkout(buildSyncedTrainerDraft(activeProgram, todayDay, db.profile));
+  };
 
   const syncStatusLabel = getSyncStatusLabel(syncMeta.status);
   const syncDotClass =
@@ -86,7 +107,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <nav className="flex-1 px-3 space-y-1" aria-label="Primary">
           {NAV_ITEMS.map((item) => {
             const Icon = item.icon;
-            const active = activeTab === item.id;
+            const active =
+              activeTab === item.id || (item.id === 'trainer' && activeTab === 'workout');
             return (
               <button
                 key={item.id}
@@ -208,9 +230,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </div>
       </aside>
 
-      {/* MOBILE STICKY TOP BAR (edge-to-edge safe area + zero overflow down to 320px) */}
+      {/* MOBILE STICKY TOP BAR (clean logo + notifications + profile, 52px tall) */}
       <header className="lg:hidden sticky top-0 z-30 w-full pt-safe border-b border-[#E2E5EA] dark:border-[#1E232B] bg-white/95 dark:bg-[#0B0D10]/95 backdrop-blur-md">
-        <div className="h-[52px] px-2.5 min-[380px]:px-3.5 px-safe flex items-center justify-between gap-1.5 min-w-0">
+        <div className="h-[52px] px-3.5 px-safe flex items-center justify-between gap-2 min-w-0">
           <button
             onClick={() => setActiveTab('home')}
             className="text-left min-w-0 shrink hover:opacity-90 transition-opacity"
@@ -218,51 +240,27 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           >
             <MuscleManiaLogo size="sm" />
           </button>
-          <div className="flex items-center gap-0.5 shrink-0">
+          <div className="flex items-center gap-1 shrink-0">
             <button
-              onClick={() => setShowSettings(true)}
-              aria-label={`Sync status: ${syncStatusLabel}`}
-              title={syncStatusLabel}
-              className={`hidden min-[412px]:flex min-h-[40px] min-w-[36px] items-center justify-center rounded-xl hover:bg-slate-100 dark:hover:bg-[#171B22] ${syncDotClass}`}
+              onClick={() => setShowNotifications(true)}
+              aria-label="Reminders and notifications"
+              className="relative min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl text-[#111318] dark:text-[#F2F4F7] hover:bg-slate-100 dark:hover:bg-[#171B22] transition-colors"
             >
-              {syncMeta.isOnline ? <Cloud className="w-4 h-4" /> : <CloudOff className="w-4 h-4" />}
-            </button>
-            <button
-              onClick={() => setShowTransformationPlanner(true)}
-              aria-label="Open Automatic Body Transformation Planner"
-              title="Transformation Planner"
-              className="hidden min-[360px]:flex min-h-[40px] min-w-[36px] items-center justify-center rounded-xl text-emerald-500 hover:bg-emerald-500/10"
-            >
-              <Target className="w-[18px] h-[18px]" />
-            </button>
-            <button
-              onClick={() => setShowMotivationHub(true)}
-              aria-label="Daily Motivation and Accountability Coach"
-              title="Daily Motivation"
-              className="min-h-[40px] min-w-[36px] flex items-center justify-center rounded-xl text-amber-500 hover:bg-amber-500/10"
-            >
-              <Sparkles className="w-[18px] h-[18px]" />
-            </button>
-            <button
-              onClick={() => openMentor({ mode: 'coach' })}
-              aria-label="Ask Coach Gemini"
-              className="min-h-[40px] min-w-[36px] flex items-center justify-center rounded-xl text-orange-600 dark:text-orange-400 hover:bg-orange-500/10"
-            >
-              <MessageSquareText className="w-[18px] h-[18px]" />
-            </button>
-            <button
-              onClick={toggleTheme}
-              aria-label="Toggle theme"
-              className="hidden min-[390px]:flex min-h-[40px] min-w-[36px] items-center justify-center rounded-xl text-[#5A6270] dark:text-[#949BA6] hover:bg-slate-100 dark:hover:bg-[#171B22]"
-            >
-              {db.settings.theme === 'dark' ? <Sun className="w-[18px] h-[18px]" /> : <Moon className="w-[18px] h-[18px]" />}
+              <Bell className="w-[19px] h-[19px]" />
+              {alertCount > 0 && (
+                <span className="absolute top-2 right-2 min-w-[16px] h-[16px] px-1 rounded-full bg-orange-600 text-white text-[10px] font-bold flex items-center justify-center leading-none font-mono-num">
+                  {alertCount}
+                </span>
+              )}
             </button>
             <button
               onClick={() => setShowSettings(true)}
-              aria-label="Open settings"
-              className="min-h-[40px] min-w-[36px] flex items-center justify-center rounded-xl text-[#5A6270] dark:text-[#949BA6] hover:bg-slate-100 dark:hover:bg-[#171B22]"
+              aria-label="Profile and settings"
+              className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl text-[#111318] dark:text-[#F2F4F7] hover:bg-slate-100 dark:hover:bg-[#171B22] transition-colors"
             >
-              <Settings className="w-[18px] h-[18px]" />
+              <span className="w-8 h-8 rounded-full bg-[#F1F3F6] dark:bg-[#181C24] border border-[#E2E5EA] dark:border-[#2A303C] flex items-center justify-center">
+                <User className="w-4 h-4 text-orange-500" />
+              </span>
             </button>
           </div>
         </div>
@@ -298,10 +296,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         className="lg:hidden fixed bottom-0 left-0 right-0 z-40 w-full border-t border-[#E2E5EA] dark:border-[#1E232B] bg-white/95 dark:bg-[#0F1216]/95 backdrop-blur-md pb-safe px-safe"
         aria-label="Bottom Navigation"
       >
-        <div className="grid grid-cols-5 h-[60px] items-center">
+        <div className="grid grid-cols-4 h-[60px] items-center">
           {NAV_ITEMS.map((item) => {
             const Icon = item.icon;
-            const active = activeTab === item.id;
+            const active =
+              activeTab === item.id || (item.id === 'trainer' && activeTab === 'workout');
             return (
               <button
                 key={item.id}
@@ -340,6 +339,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           ))}
         </div>
       )}
+      <NotificationsSheet
+        open={showNotifications}
+        onClose={() => setShowNotifications(false)}
+        onStartWorkout={handleLaunchTodayFromAlert}
+      />
     </div>
   );
 }

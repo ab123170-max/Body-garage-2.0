@@ -100,6 +100,55 @@
   display: none;
 }
 
+/* Muscle Mania GPU-composited biomechanical icon & session animations */
+@keyframes mm-muscle-beat {
+  0%, 100% { transform: scale(1); opacity: 0.92; }
+  50% { transform: scale(1.06); opacity: 1; }
+}
+@keyframes mm-eq-press {
+  0%, 100% { transform: translateY(2px); }
+  50% { transform: translateY(-4px); }
+}
+@keyframes mm-eq-pull {
+  0%, 100% { transform: translateY(-3px); }
+  50% { transform: translateY(4px); }
+}
+@keyframes mm-eq-push-x {
+  0%, 100% { transform: translateX(-2px); }
+  50% { transform: translateX(4px); }
+}
+@keyframes mm-eq-swing {
+  0%, 100% { transform: rotate(-10deg); }
+  50% { transform: rotate(10deg); }
+}
+@keyframes mm-eq-belt {
+  0% { stroke-dashoffset: 0; }
+  100% { stroke-dashoffset: -14; }
+}
+@keyframes mm-eq-band {
+  0%, 100% { transform: scaleX(0.95); }
+  50% { transform: scaleX(1.06); }
+}
+@keyframes mm-active-ring {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(249, 115, 22, 0.45); }
+  50% { box-shadow: 0 0 0 5px rgba(249, 115, 22, 0); }
+}
+@keyframes mm-slide-in {
+  from { opacity: 0.2; transform: translateX(10px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+
+.mm-anim-muscle { animation: mm-muscle-beat 2.2s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
+.mm-anim-press { animation: mm-eq-press 2.1s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
+.mm-anim-pull { animation: mm-eq-pull 2.1s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
+.mm-anim-push-x { animation: mm-eq-push-x 2.0s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
+.mm-anim-swing { animation: mm-eq-swing 2.2s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
+.mm-anim-belt { animation: mm-eq-belt 1.1s linear infinite; }
+.mm-anim-band { animation: mm-eq-band 2.0s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
+.mm-anim-active-ring { animation: mm-active-ring 2.0s ease-in-out infinite; }
+.mm-anim-slide-in { animation: mm-slide-in 0.28s ease-out both; }
+.mm-paused, .mm-paused * { animation-play-state: paused !important; }
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: 0.01ms !important;

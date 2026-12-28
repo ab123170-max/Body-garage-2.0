@@ -225,6 +225,13 @@ export interface WorkoutSession {
   overallRecovery: 'poor' | 'fair' | 'good' | 'great';
   hypertrophyModeUsed: boolean;
   monitoring?: WorkoutMonitoringRecord;
+  skippedExerciseIds?: string[];
+  substitutedExercises?: {
+    plannedExerciseId: string;
+    actualExerciseId: string;
+    reason?: string;
+  }[];
+  planCompletionPct?: number;
 }
 
 export type MealSlot = 'Breakfast' | 'Lunch' | 'Dinner' | 'Snacks';
@@ -1171,6 +1178,7 @@ export interface DatabaseState {
   sopProgress: SopProgressState;
   routineState: RoutineAutomationState;
   activeWorkoutDraft?: ActiveWorkoutDraft;
+  customProgramDays?: Record<string, ProgramDay>;
   videoOverrides?: Record<string, VideoMappingOverride>;
   lastBackupAt?: string;
 }

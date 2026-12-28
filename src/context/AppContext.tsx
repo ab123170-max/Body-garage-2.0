@@ -1,5 +1,10 @@
 import React, { createContext, useContext, useEffect, useMemo, useState, useCallback } from 'react';
 import {
+  hydrateWorkoutMemoryFromIDB,
+  recordCompletedSessionToMemory,
+} from '../engines/workoutMemoryEngine';
+import { makeProgramDayKey, sanitizePlanSlots } from '../engines/workoutSyncEngine';
+import {
   ActiveWorkoutDraft,
   ActivityRecord,
   AdaptiveAssessment,
@@ -25,6 +30,7 @@ import {
   MuscleFatigueLog,
   NavTab,
   NotificationSettings,
+  ProgramDay,
   ProgressPhoto,
   RoutineItem,
   RoutinePreferences,
@@ -178,6 +184,8 @@ interface AppContextValue {
   updateSettings: (patch: Partial<ApplicationSettings>) => void;
   addWorkoutSession: (session: WorkoutSession) => void;
   deleteWorkoutSession: (id: string) => void;
+  saveCustomProgramDay: (programId: string, day: ProgramDay) => void;
+  resetCustomProgramDay: (programId: string, programDayId: string) => void;
   addFoodLog: (entry: Omit<FoodLogEntry, 'id' | 'timestamp'>) => void;
   deleteFoodLog: (id: string) => void;
   addCustomFood: (food: Omit<FoodItem, 'id' | 'isCustom'>) => void;
@@ -333,6 +341,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       }
     })();
 
+    void hydrateWorkoutMemoryFromIDB();
     void loadSnapshotFromIndexedDb().then((snap) => {
       if (!active || !snap) return;
       if (!hadLocalKey) {
@@ -599,10 +608,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           weeklyAnalytics: [wk, ...prev.weeklyAnalytics.filter((w) => w.weekStartISO !== wk.weekStartISO)].slice(0, 26),
         };
       });
+      recordCompletedSessionToMemory(session);
       markAccountabilityWorkoutCompleted();
+      enqueueSyncChange('local_state_change');
       playSound('workout_finish', db.settings.soundEnabled);
       triggerHaptic([80, 40, 120], db.settings.vibrationEnabled);
-      toast(`Workout saved — ${session.totalSets} sets logged`, 'success');
+      toast(`Workout saved permanently — ${session.totalSets} sets logged`, 'success');
     },
     [db.settings.soundEnabled, db.settings.vibrationEnabled, toast]
   );
@@ -614,6 +625,47 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     }));
   }, []);
 
+  const saveCustomProgramDay = useCallback(
+    (programId: string, day: ProgramDay) => {
+      const cleanedSlots = sanitizePlanSlots(day.slots);
+      if (cleanedSlots.length === 0) {
+        toast('Add at least one valid exercise to save this plan day.', 'warning');
+        return;
+      }
+      const key = makeProgramDayKey(programId, day.id);
+      const updatedDay: ProgramDay = {
+        ...day,
+        slots: cleanedSlots,
+        estimatedMinutes: Math.max(10, Math.round(cleanedSlots.length * 7.5)),
+      };
+      setDb((prev) => ({
+        ...prev,
+        customProgramDays: {
+          ...(prev.customProgramDays || {}),
+          [key]: updatedDay,
+        },
+      }));
+      enqueueSyncChange('local_state_change');
+      toast(`Updated Day ${day.dayNumber}: ${day.title} (history preserved)`, 'success');
+    },
+    [toast]
+  );
+
+  const resetCustomProgramDay = useCallback(
+    (programId: string, programDayId: string) => {
+      const key = makeProgramDayKey(programId, programDayId);
+      setDb((prev) => {
+        if (!prev.customProgramDays || !prev.customProgramDays[key]) return prev;
+        const next = { ...prev.customProgramDays };
+        delete next[key];
+        return { ...prev, customProgramDays: next };
+      });
+      enqueueSyncChange('local_state_change');
+      toast('Restored default exercises for this future plan day.', 'neutral');
+    },
+    [toast]
+  );
+
   const addFoodLog = useCallback((entry: Omit<FoodLogEntry, 'id' | 'timestamp'>) => {
     const record: FoodLogEntry = {
       ...entry,
@@ -624,6 +676,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       ...prev,
       foodLogs: [record, ...prev.foodLogs],
     }));
+    enqueueSyncChange('food_log');
   }, []);
 
   const applyMealTemplateEntries = useCallback(
@@ -682,28 +735,44 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         waterLogs: [...prev.waterLogs, { date, liters: clamped }],
       };
     });
+    enqueueSyncChange('water_log');
   }, []);
 
   const addWeightRecord = useCallback(
     (record: Omit<WeightRecord, 'id'>) => {
+      const w = Number(record.weightKg);
+      if (!Number.isFinite(w) || w < 25 || w > 350) {
+        toast('Please enter a valid weight between 25 kg and 350 kg.', 'warning');
+        return;
+      }
+      const roundedWeight = Math.round(w * 10) / 10;
       const newRec: WeightRecord = {
         ...record,
+        weightKg: roundedWeight,
         id: `wt_${Date.now()}`,
       };
       setDb((prev) => {
-        const filtered = prev.weightRecords.filter((w) => w.date !== record.date);
+        const filtered = prev.weightRecords.filter((x) => x.date !== record.date);
         const sorted = [...filtered, newRec].sort((a, b) => a.date.localeCompare(b.date));
+        const shiftedMeaningfully = Math.abs(roundedWeight - prev.profile.currentWeightKg) >= 2;
+        const nextWaterTarget = shiftedMeaningfully
+          ? Number(Math.min(4.0, Math.max(2.0, roundedWeight * 0.038)).toFixed(1))
+          : prev.settings.waterTargetLiters;
         return {
           ...prev,
           weightRecords: sorted,
           profile: {
             ...prev.profile,
-            currentWeightKg: record.weightKg,
+            currentWeightKg: roundedWeight,
             updatedAt: new Date().toISOString(),
           },
+          settings: shiftedMeaningfully
+            ? { ...prev.settings, waterTargetLiters: nextWaterTarget }
+            : prev.settings,
         };
       });
-      toast('Weight check-in saved', 'success');
+      enqueueSyncChange('weight_record');
+      toast('Weight check-in saved & targets updated', 'success');
     },
     [toast]
   );
@@ -724,6 +793,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           a.date.localeCompare(b.date)
         ),
       }));
+      enqueueSyncChange('body_measurement');
       toast('Body measurements saved', 'success');
     },
     [toast]
@@ -759,6 +829,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         ...prev,
         activityRecords: [entry, ...prev.activityRecords],
       }));
+      enqueueSyncChange('activity_record');
       toast(`${rec.modality} activity logged`, 'success');
     },
     [toast]
@@ -2310,6 +2381,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     updateSettings,
     addWorkoutSession,
     deleteWorkoutSession,
+    saveCustomProgramDay,
+    resetCustomProgramDay,
     addFoodLog,
     deleteFoodLog,
     addCustomFood,

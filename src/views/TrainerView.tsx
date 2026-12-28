@@ -8,6 +8,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Clock,
+  History,
   MessageSquareText,
   Pause,
   Play,
@@ -26,7 +27,7 @@ import { EXERCISES, getExerciseById } from '../data/exercises';
 import { CORE_TRAINERS } from '../data/coreTrainers';
 import { CompletedSet, LoggedExercise, WorkoutSession } from '../types/fitness';
 import { detectSessionPRs, getOverloadRecommendation, parseTargetRepRange } from '../engines/progression';
-import { formatDuration, formatWeight, inputToKg, todayISO, weightValue } from '../engines/science';
+import { formatDuration, formatWeight, inputToKg, shortDateLabel, todayISO, weightValue } from '../engines/science';
 import { playSound, speakCue, triggerHaptic } from '../engines/audio';
 import { StickmanAnimator } from '../components/StickmanAnimator';
 import { CoreTrainerSuite } from '../components/CoreTrainerSuite';
@@ -34,14 +35,35 @@ import { BodyGarageView } from '../components/BodyGarageView';
 import { EmptyState, MetaRow } from '../components/ui/Primitives';
 import { ExerciseVideoModal, InlineVideoTriggerBar } from '../components/ExerciseVideoPlayer';
 import { VideoSearchTarget } from '../engines/videoSearch';
+import { ExerciseIllustration } from '../components/visuals/ExerciseIllustration';
+import { AnimatedExerciseIcon } from '../components/visuals/AnimatedExerciseIcon';
+import { ExerciseHistoryModal } from '../components/memory/ExerciseHistoryModal';
+import {
+  compareCurrentVsPrevious,
+  computeSmartWeightRecommendation,
+  getExerciseHistory,
+  getLastSessionSnapshot,
+} from '../engines/workoutMemoryEngine';
+import {
+  buildSyncedTrainerDraft,
+  computePlanCompletion,
+  computeSafeOverloadRecommendation,
+  formatPreviousRepsList,
+  getEffectiveProgram,
+  getTodayWeekdayMonIndex,
+  isCalendarLockedProgram,
+  isCompoundExercise,
+} from '../engines/workoutSyncEngine';
 
 interface SessionRowState {
   exerciseId: string;
+  plannedExerciseId?: string;
   targetReps: string;
   restSec: number;
   sets: CompletedSet[];
   painReported: boolean;
   recoveryRating: 'poor' | 'fair' | 'good' | 'great';
+  skipped?: boolean;
 }
 
 export function TrainerView() {
@@ -88,6 +110,7 @@ export function TrainerView() {
   const [videoUrlInput, setVideoUrlInput] = useState('');
   const [showVideoMode, setShowVideoMode] = useState(false);
   const [videoModal, setVideoModal] = useState<{ target: VideoSearchTarget; autoPlay: boolean } | null>(null);
+  const [historyExerciseId, setHistoryExerciseId] = useState<string | null>(null);
   const restWarnedRef = useRef(false);
 
   const initSession = (
@@ -105,7 +128,12 @@ export function TrainerView() {
         const targetReps = targetRepsByEx?.[exId] || ex.defaultReps;
         const targetSets = targetSetsByEx?.[exId] || ex.defaultSets;
         const restSec = restSecByEx?.[exId] || ex.defaultRestSec || db.settings.defaultRestSec;
-        const rec = getOverloadRecommendation(ex, targetReps, db.workoutSessions, db.profile.hypertrophyMode);
+        const rec = computeSafeOverloadRecommendation(
+          ex,
+          targetReps,
+          db.workoutSessions,
+          db.profile.hypertrophyMode
+        );
         const repRange = parseTargetRepRange(rec.suggestedReps);
 
         const defaultWeight = rec.suggestedWeightKg > 0 ? rec.suggestedWeightKg : ex.equipment === 'Bodyweight' ? 0 : 20;
@@ -122,11 +150,13 @@ export function TrainerView() {
 
         return {
           exerciseId: exId,
+          plannedExerciseId: exId,
           targetReps,
           restSec,
           sets,
           painReported: false,
           recoveryRating: 'good',
+          skipped: false,
         };
       })
       .filter((x): x is SessionRowState => x !== null);
@@ -198,22 +228,59 @@ export function TrainerView() {
 
   const currentRec = useMemo(() => {
     if (!currentExercise || !currentRow) return null;
-    return getOverloadRecommendation(
+    return computeSafeOverloadRecommendation(
       currentExercise,
       currentRow.targetReps,
       db.workoutSessions,
-      db.profile.hypertrophyMode
+      db.profile.hypertrophyMode,
+      currentRow.recoveryRating
     );
   }, [currentExercise, currentRow, db.workoutSessions, db.profile.hypertrophyMode]);
 
-  const totalCompletedSets = rows.reduce((sum, r) => sum + r.sets.filter((s) => s.completed).length, 0);
-  const totalPlannedSets = rows.reduce((sum, r) => sum + r.sets.length, 0);
+  const planCompletion = useMemo(() => computePlanCompletion(rows), [rows]);
+
   const liveVolumeKg = Math.round(
     rows.reduce(
       (sum, r) => sum + r.sets.filter((s) => s.completed && !s.isWarmup).reduce((s2, st) => s2 + st.weightKg * st.reps, 0),
       0
     )
   );
+
+  const toggleSkipCurrentExercise = () => {
+    setRows((prev) =>
+      prev.map((r, idx) => (idx === currentIdx ? { ...r, skipped: !r.skipped } : r))
+    );
+  };
+
+  const substituteCurrentExercise = (newExerciseId: string) => {
+    const newEx = getExerciseById(newExerciseId);
+    if (!newEx) return;
+    const rec = computeSafeOverloadRecommendation(
+      newEx,
+      currentRow?.targetReps || newEx.defaultReps,
+      db.workoutSessions,
+      db.profile.hypertrophyMode
+    );
+    const defaultWeight = rec.suggestedWeightKg > 0 ? rec.suggestedWeightKg : newEx.equipment === 'Bodyweight' ? 0 : 20;
+    const repRange = parseTargetRepRange(rec.suggestedReps);
+    setRows((prev) =>
+      prev.map((r, idx) => {
+        if (idx !== currentIdx) return r;
+        return {
+          ...r,
+          exerciseId: newEx.id,
+          plannedExerciseId: r.plannedExerciseId || r.exerciseId,
+          skipped: false,
+          sets: r.sets.map((s) => ({
+            ...s,
+            weightKg: s.completed ? s.weightKg : defaultWeight,
+            reps: s.completed ? s.reps : repRange.min,
+          })),
+        };
+      })
+    );
+    toast(`Swapped to ${newEx.name} (${newEx.equipment})`, 'neutral');
+  };
 
   const toggleSetComplete = (setIndex: number) => {
     setRows((prev) =>
@@ -295,6 +362,17 @@ export function TrainerView() {
       db.workoutSessions
     );
 
+    const skippedExerciseIds = rows
+      .filter((r) => r.skipped && !r.sets.some((s) => s.completed))
+      .map((r) => r.exerciseId);
+
+    const substitutedExercises = rows
+      .filter((r) => r.plannedExerciseId && r.plannedExerciseId !== r.exerciseId)
+      .map((r) => ({
+        plannedExerciseId: r.plannedExerciseId as string,
+        actualExerciseId: r.exerciseId,
+      }));
+
     const session: WorkoutSession = {
       id: `ws_${Date.now()}`,
       programId: programRef.programId,
@@ -309,15 +387,22 @@ export function TrainerView() {
       prsAchieved: prs,
       overallRecovery,
       hypertrophyModeUsed: db.profile.hypertrophyMode,
+      skippedExerciseIds: skippedExerciseIds.length > 0 ? skippedExerciseIds : undefined,
+      substitutedExercises: substitutedExercises.length > 0 ? substitutedExercises : undefined,
+      planCompletionPct: planCompletion.completionPct,
     };
 
     addWorkoutSession(session);
     regenerateAdaptiveSchedule(true);
     if (programRef.programId) {
       const prog = getProgramById(programRef.programId);
-      updateSettings({
-        activeProgramDayIndex: (db.settings.activeProgramDayIndex + 1) % prog.days.length,
-      });
+      if (isCalendarLockedProgram(prog)) {
+        updateSettings({ activeProgramDayIndex: getTodayWeekdayMonIndex() });
+      } else {
+        updateSettings({
+          activeProgramDayIndex: (db.settings.activeProgramDayIndex + 1) % prog.days.length,
+        });
+      }
     }
     if (prs.length > 0) {
       playSound('achievement', db.settings.soundEnabled);
@@ -327,8 +412,10 @@ export function TrainerView() {
     setRestRemaining(0);
   };
 
-  const activeProgram = getProgramById(db.settings.activeProgramId);
-  const activeDay = activeProgram.days[db.settings.activeProgramDayIndex % activeProgram.days.length];
+  const activeProgram = getEffectiveProgram(db.settings.activeProgramId, db.customProgramDays);
+  const activeDay = isCalendarLockedProgram(activeProgram)
+    ? activeProgram.days[getTodayWeekdayMonIndex()]
+    : activeProgram.days[db.settings.activeProgramDayIndex % activeProgram.days.length];
 
   if (!sessionActive && showBodyGarage) {
     return (
@@ -446,18 +533,15 @@ export function TrainerView() {
             <div className="flex flex-wrap gap-3">
               <button
                 onClick={() => {
-                  const r: Record<string, string> = {};
-                  const st: Record<string, number> = {};
-                  const rs: Record<string, number> = {};
-                  activeDay.slots.forEach((s) => {
-                    r[s.exerciseId] = s.reps;
-                    st[s.exerciseId] = s.sets;
-                    rs[s.exerciseId] = s.restSec;
-                  });
-                  initSession(activeDay.title, activeDay.slots.map((s) => s.exerciseId), r, st, rs, {
-                    programId: activeProgram.id,
-                    programDayId: activeDay.id,
-                  });
+                  const draft = buildSyncedTrainerDraft(activeProgram, activeDay, db.profile);
+                  initSession(
+                    draft.title,
+                    draft.exerciseIds,
+                    draft.targetRepsByEx,
+                    draft.targetSetsByEx,
+                    draft.restSecByEx,
+                    { programId: draft.programId, programDayId: draft.programDayId }
+                  );
                 }}
                 className="min-h-[46px] px-6 rounded-xl bg-orange-600 hover:bg-orange-500 text-white text-sm font-semibold flex items-center gap-2 transition-colors"
               >
@@ -608,7 +692,7 @@ export function TrainerView() {
           <MetaRow
             items={[
               `Exercise ${currentIdx + 1} of ${rows.length}`,
-              `${totalCompletedSets}/${totalPlannedSets} sets done`,
+              `${rows.reduce((sum, r) => sum + r.sets.filter((s) => s.completed).length, 0)}/${rows.reduce((sum, r) => sum + r.sets.length, 0)} sets done`,
               `${liveVolumeKg.toLocaleString()} kg volume`,
             ]}
           />
@@ -634,12 +718,70 @@ export function TrainerView() {
         </div>
       </div>
 
-      {/* Progress strip */}
-      <div className="h-1.5 rounded-full bg-slate-200 dark:bg-[#222730] overflow-hidden">
-        <div
-          className="h-full bg-orange-600 transition-all duration-300"
-          style={{ width: `${(totalCompletedSets / Math.max(1, totalPlannedSets)) * 100}%` }}
-        />
+      {/* Plan Completion Monitoring */}
+      <div className="space-y-1.5">
+        <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono-num text-[#5A6270] dark:text-[#949BA6]">
+          <span>
+            Planned <strong className="text-[#111318] dark:text-white">{planCompletion.planned}</strong>
+            {' · '}Completed <strong className="text-emerald-600 dark:text-emerald-400">{planCompletion.completed}</strong>
+            {' · '}Skipped <strong className="text-amber-600 dark:text-amber-400">{planCompletion.skipped}</strong>
+            {' · '}Remaining <strong className="text-[#111318] dark:text-white">{planCompletion.remaining}</strong>
+          </span>
+          <strong className="text-orange-600 dark:text-orange-400">{planCompletion.completionPct}% done</strong>
+        </div>
+        <div className="h-1.5 rounded-full bg-slate-200 dark:bg-[#222730] overflow-hidden">
+          <div
+            className="h-full bg-orange-600 transition-all duration-300"
+            style={{ width: `${planCompletion.completionPct}%` }}
+          />
+        </div>
+      </div>
+
+      {/* Animated Exercise Sequence Strip (Active animated · Completed check · Skipped muted · Upcoming subtle) */}
+      <div className="scroll-rail flex items-center gap-2 pb-1">
+        {rows.map((r, idx) => {
+          const ex = getExerciseById(r.exerciseId);
+          if (!ex) return null;
+          const isActive = idx === currentIdx;
+          const isDone = r.sets.some((s) => s.completed);
+          const isSkipped = Boolean(r.skipped && !isDone);
+          return (
+            <button
+              key={`${r.exerciseId}_${idx}`}
+              type="button"
+              onClick={() => setCurrentIdx(idx)}
+              className={`shrink-0 flex items-center gap-2 p-1.5 pr-2.5 rounded-xl border text-left transition-all ${
+                isActive
+                  ? 'bg-orange-600/12 border-orange-500 text-[#111318] dark:text-white'
+                  : isDone
+                  ? 'bg-emerald-500/10 border-emerald-500/40 text-emerald-700 dark:text-emerald-300'
+                  : isSkipped
+                  ? 'bg-amber-500/10 border-amber-500/35 text-amber-700 dark:text-amber-300 opacity-80'
+                  : 'bg-white dark:bg-[#13161B] border-[#E2E5EA] dark:border-[#222730] text-[#5A6270] dark:text-[#949BA6] opacity-85'
+              }`}
+            >
+              <div className="relative shrink-0">
+                <AnimatedExerciseIcon
+                  exercise={ex}
+                  size="xs"
+                  animated={isActive}
+                  active={isActive}
+                />
+                {isDone && (
+                  <span className="absolute -bottom-1 -right-1 w-4 h-4 rounded-full bg-emerald-500 text-white flex items-center justify-center border border-[#0E1217]">
+                    <Check className="w-2.5 h-2.5 stroke-[3]" />
+                  </span>
+                )}
+              </div>
+              <div className="min-w-0 max-w-[115px]">
+                <p className="text-[10px] font-bold leading-tight truncate">{idx + 1}. {ex.name}</p>
+                <p className="text-[9px] font-mono-num opacity-80">
+                  {isDone ? 'Completed' : isSkipped ? 'Skipped' : isActive ? 'Active Now' : `${r.sets.length} sets`}
+                </p>
+              </div>
+            </button>
+          );
+        })}
       </div>
 
       {/* REST TIMER BANNER */}
@@ -667,13 +809,27 @@ export function TrainerView() {
       )}
 
       {currentExercise && currentRow && (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+        <div key={currentExercise.id} className="mm-anim-slide-in grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
           {/* LEFT: ANIMATOR + FORM GUIDE */}
           <div className="lg:col-span-5 space-y-4">
             <div className="rounded-2xl bg-white dark:bg-[#13161B] border border-[#E2E5EA] dark:border-[#222730] p-3 sm:p-4 space-y-3 min-w-0">
-              <div className="flex flex-wrap items-start justify-between gap-2">
-                <h2 className="text-base font-bold text-[#111318] dark:text-white leading-snug min-w-0 break-words">{currentExercise.name}</h2>
-                <div className="flex items-center gap-2.5 shrink-0">
+              <div className="flex flex-wrap items-center justify-between gap-2.5">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <AnimatedExerciseIcon exercise={currentExercise} size="sm" animated active />
+                  <div className="min-w-0">
+                    <h2 className="text-base font-bold text-[#111318] dark:text-white leading-snug min-w-0 break-words">{currentExercise.name}</h2>
+                    <p className="text-[11px] text-[#5A6270] dark:text-[#949BA6] truncate">
+                      {currentExercise.primaryMuscle} · {currentExercise.equipment}
+                    </p>
+                  </div>
+                </div>
+                <div className="flex items-center gap-2 shrink-0 flex-wrap">
+                  <button
+                    onClick={() => setHistoryExerciseId(currentExercise.id)}
+                    className="min-h-[30px] px-2.5 rounded-lg bg-orange-600/12 hover:bg-orange-600 text-orange-600 dark:text-orange-300 hover:text-white text-[11px] font-bold flex items-center gap-1 whitespace-nowrap transition-colors"
+                  >
+                    <History className="w-3.5 h-3.5" /> History
+                  </button>
                   <button
                     onClick={() =>
                       openMentor({
@@ -699,6 +855,61 @@ export function TrainerView() {
                     {showVideoMode ? 'Stickman' : 'Video URL'}
                   </button>
                 </div>
+              </div>
+
+              {/* Live Exercise Actions: Substitute Machine / Skip */}
+              <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                <select
+                  value={currentExercise.id}
+                  onChange={(e) => substituteCurrentExercise(e.target.value)}
+                  aria-label="Substitute exercise or machine"
+                  className="flex-1 min-w-[170px] min-h-[36px] px-2.5 rounded-lg bg-[#F5F6F8] dark:bg-[#171B22] border border-[#E2E5EA] dark:border-[#262C36] text-[11px] font-medium text-[#111318] dark:text-white"
+                >
+                  {(() => {
+                    const sameMuscle = EXERCISES.filter((ex) => ex.primaryMuscle === currentExercise.primaryMuscle);
+                    const avail = sameMuscle.filter(
+                      (alt) => alt.equipment === 'Bodyweight' || db.profile.equipment.includes(alt.equipment)
+                    );
+                    const others = sameMuscle.filter(
+                      (alt) => alt.equipment !== 'Bodyweight' && !db.profile.equipment.includes(alt.equipment)
+                    );
+                    const fmt = (alt: (typeof sameMuscle)[number]) =>
+                      `Swap: ${alt.name} (${alt.equipment}${isCompoundExercise(alt) ? ' · Compound' : ''})`;
+                    return (
+                      <>
+                        {avail.length > 0 && (
+                          <optgroup label="Your Available Equipment">
+                            {avail.map((alt) => (
+                              <option key={alt.id} value={alt.id}>
+                                {fmt(alt)}
+                              </option>
+                            ))}
+                          </optgroup>
+                        )}
+                        {others.length > 0 && (
+                          <optgroup label="Other Machines & Equipment">
+                            {others.map((alt) => (
+                              <option key={alt.id} value={alt.id}>
+                                {fmt(alt)}
+                              </option>
+                            ))}
+                          </optgroup>
+                        )}
+                      </>
+                    );
+                  })()}
+                </select>
+                <button
+                  type="button"
+                  onClick={toggleSkipCurrentExercise}
+                  className={`min-h-[36px] px-3 rounded-lg text-[11px] font-semibold border whitespace-nowrap transition-colors ${
+                    currentRow.skipped
+                      ? 'bg-amber-500/15 border-amber-500/40 text-amber-700 dark:text-amber-300'
+                      : 'border-[#E2E5EA] dark:border-[#262C36] text-[#5A6270] dark:text-[#949BA6] hover:border-amber-500/40'
+                  }`}
+                >
+                  {currentRow.skipped ? 'Unskip' : 'Skip Exercise'}
+                </button>
               </div>
 
               {showVideoMode ? (
@@ -793,8 +1004,98 @@ export function TrainerView() {
             )}
           </div>
 
-          {/* RIGHT: SET LOGGER */}
+          {/* RIGHT: MEMORY + COMPARISON + SET LOGGER */}
           <div className="lg:col-span-7 space-y-4">
+            {(() => {
+              const exHistory = getExerciseHistory(currentExercise.id, db.workoutSessions);
+              const lastSnap = getLastSessionSnapshot(currentExercise.id, db.workoutSessions);
+              const smartRec = computeSmartWeightRecommendation(lastSnap, db.settings.units);
+              const comparison = compareCurrentVsPrevious(currentRow.sets, lastSnap, exHistory);
+              return (
+                <div className="rounded-2xl bg-white dark:bg-[#13161B] border border-[#E2E5EA] dark:border-[#222730] p-3.5 sm:p-4 space-y-2.5 text-xs">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="font-bold uppercase tracking-wide text-[10px] text-orange-600 dark:text-orange-400">
+                      {lastSnap ? `Last Session · ${shortDateLabel(lastSnap.date)}` : 'First Session Baseline'}
+                    </span>
+                    <button
+                      onClick={() => setHistoryExerciseId(currentExercise.id)}
+                      className="text-[11px] font-semibold text-orange-600 dark:text-orange-400 hover:underline flex items-center gap-1"
+                    >
+                      <History className="w-3 h-3" /> All History ({exHistory.length})
+                    </button>
+                  </div>
+
+                  {lastSnap && (
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
+                      <div className="rounded-xl bg-[#F5F6F8] dark:bg-[#181C24] border border-[#E2E5EA] dark:border-[#252C38] p-2.5 space-y-1">
+                        <p className="text-[10px] font-bold uppercase tracking-wide text-[#5A6270] dark:text-[#949BA6]">
+                          Previous Session ({shortDateLabel(lastSnap.date)})
+                        </p>
+                        <div className="font-mono-num space-y-0.5 text-[11px]">
+                          <p className="text-[#111318] dark:text-white">
+                            Weight: <strong>{formatWeight(lastSnap.topWeightKg, db.settings.units)}</strong> · Sets: <strong>{lastSnap.setsCompleted}</strong>
+                          </p>
+                          <p className="text-[#5A6270] dark:text-slate-300">
+                            Reps: <strong className="text-[#111318] dark:text-white">{formatPreviousRepsList(lastSnap)}</strong>
+                          </p>
+                          <p className="text-orange-600 dark:text-orange-400">
+                            PR: <strong>{formatWeight(lastSnap.personalRecordWeightKg, db.settings.units)}</strong>
+                          </p>
+                        </div>
+                      </div>
+                      <div className="rounded-xl bg-orange-600/8 border border-orange-500/25 p-2.5 space-y-1">
+                        <p className="text-[10px] font-bold uppercase tracking-wide text-orange-600 dark:text-orange-400">
+                          Current Session (Live)
+                        </p>
+                        <div className="font-mono-num space-y-0.5 text-[11px]">
+                          <p className="text-[#111318] dark:text-white">
+                            Weight: <strong>{formatWeight(Math.max(0, ...currentRow.sets.map((s) => s.weightKg)), db.settings.units)}</strong> · Sets: <strong>{currentRow.sets.length}</strong>
+                          </p>
+                          <p className="text-[#5A6270] dark:text-slate-300">
+                            Reps: <strong className="text-[#111318] dark:text-white">
+                              {currentRow.sets.some((s) => s.completed)
+                                ? currentRow.sets.filter((s) => s.completed).map((s) => s.reps).join(', ')
+                                : 'Live recording'}
+                            </strong>
+                          </p>
+                          <p className="text-emerald-600 dark:text-emerald-400">
+                            Done: <strong>{currentRow.sets.filter((s) => s.completed).length}/{currentRow.sets.length} sets</strong>
+                          </p>
+                        </div>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Weekly / Session Live Comparison */}
+                  {lastSnap && (
+                    <div className="rounded-xl bg-[#F5F6F8] dark:bg-[#171C24] border border-[#E2E5EA] dark:border-[#252C38] px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                      <span className="font-semibold text-[#111318] dark:text-white flex items-center gap-1.5">
+                        {comparison.achievedWeightPR || comparison.achieved1RMPR ? (
+                          <span className="px-1.5 py-0.5 rounded bg-orange-600 text-white text-[9px] font-extrabold">PR!</span>
+                        ) : null}
+                        {comparison.summaryLabel}
+                      </span>
+                      <div className="flex items-center gap-2.5 font-mono-num text-[10px]">
+                        <span className={comparison.weightDeltaKg > 0 ? 'text-emerald-500 font-bold' : comparison.weightDeltaKg < 0 ? 'text-amber-500' : 'text-[#949BA6]'}>
+                          Wt {comparison.weightDeltaKg >= 0 ? '+' : ''}{comparison.weightDeltaKg} kg
+                        </span>
+                        <span className={comparison.repsDelta > 0 ? 'text-emerald-500 font-bold' : comparison.repsDelta < 0 ? 'text-amber-500' : 'text-[#949BA6]'}>
+                          Reps {comparison.repsDelta >= 0 ? '+' : ''}{comparison.repsDelta}
+                        </span>
+                        <span className={comparison.volumeDeltaPct > 0 ? 'text-emerald-500 font-bold' : comparison.volumeDeltaPct < 0 ? 'text-amber-500' : 'text-[#949BA6]'}>
+                          Vol {comparison.volumeDeltaPct >= 0 ? '+' : ''}{comparison.volumeDeltaPct}%
+                        </span>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Gentle Smart Weight Recommendation */}
+                  <div className="rounded-xl bg-sky-500/8 border border-sky-500/20 px-3 py-2 text-[11px] text-sky-800 dark:text-sky-200 leading-relaxed">
+                    <strong>Smart Recommendation:</strong> {smartRec.detail}
+                  </div>
+                </div>
+              );
+            })()}
             <div className="rounded-2xl bg-white dark:bg-[#13161B] border border-[#E2E5EA] dark:border-[#222730] overflow-hidden">
               <div className="px-3 sm:px-4 py-3 border-b border-[#E2E5EA] dark:border-[#222730] flex flex-wrap items-center justify-between gap-2">
                 <MetaRow items={[`Target ${currentRow.targetReps} reps`, `Rest ${currentRow.restSec}s`, `Units: ${db.settings.units === 'imperial' ? 'lb' : 'kg'}`]} />
@@ -905,6 +1206,35 @@ export function TrainerView() {
               </div>
             </div>
 
+            {/* One-Hand Exercise Navigation */}
+            <div className="grid grid-cols-2 gap-2.5">
+              <button
+                type="button"
+                disabled={currentIdx === 0}
+                onClick={() => setCurrentIdx((i) => Math.max(0, i - 1))}
+                className="min-h-[48px] px-4 rounded-xl bg-white dark:bg-[#13161B] border border-[#E2E5EA] dark:border-[#262C36] text-xs sm:text-sm font-bold text-[#111318] dark:text-white flex items-center justify-center gap-1.5 disabled:opacity-40 hover:border-orange-500/40 transition-colors"
+              >
+                <ChevronLeft className="w-4 h-4" /> Previous
+              </button>
+              {currentIdx < rows.length - 1 ? (
+                <button
+                  type="button"
+                  onClick={() => setCurrentIdx((i) => Math.min(rows.length - 1, i + 1))}
+                  className="min-h-[48px] px-4 rounded-xl bg-orange-600 hover:bg-orange-500 text-white text-xs sm:text-sm font-bold flex items-center justify-center gap-1.5 transition-colors"
+                >
+                  Next Exercise <ChevronRight className="w-4 h-4" />
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={finishWorkout}
+                  className="min-h-[48px] px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs sm:text-sm font-bold flex items-center justify-center gap-1.5 transition-colors"
+                >
+                  <Check className="w-4 h-4" /> Finish Workout
+                </button>
+              )}
+            </div>
+
             {/* Session Recovery + Add Exercise */}
             <div className="rounded-2xl bg-white dark:bg-[#13161B] border border-[#E2E5EA] dark:border-[#222730] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div className="flex items-center gap-2 text-xs">
@@ -1007,6 +1337,12 @@ export function TrainerView() {
         onClose={() => setVideoModal(null)}
         target={videoModal?.target || null}
         autoPlayFirst={videoModal?.autoPlay ?? true}
+      />
+
+      <ExerciseHistoryModal
+        exercise={historyExerciseId ? getExerciseById(historyExerciseId) || null : null}
+        open={Boolean(historyExerciseId)}
+        onClose={() => setHistoryExerciseId(null)}
       />
     </div>
   );

@@ -47,8 +47,10 @@ import { CardioModality } from '../types/fitness';
 import { EXERCISES } from '../data/exercises';
 import { EmptyState, MetaRow } from '../components/ui/Primitives';
 import { IndividualMuscleDashboard } from '../components/bodygarage/IndividualMuscleDashboard';
+import { WorkoutMemoryPanel } from '../components/memory/WorkoutMemoryPanel';
+import { UnifiedWeeklyReportCard } from '../components/progress/UnifiedWeeklyReportCard';
 
-type ProgressTab = 'transformation' | 'muscles' | 'cardio' | 'analytics' | 'achievements';
+type ProgressTab = 'transformation' | 'memory' | 'muscles' | 'cardio' | 'analytics' | 'achievements';
 
 export function ProgressView() {
   const {
@@ -98,6 +100,24 @@ export function ProgressView() {
     const t = setInterval(() => setCardioElapsed((s) => s + 1), 1000);
     return () => clearInterval(t);
   }, [cardioRunning, cardioPaused]);
+
+  useEffect(() => {
+    const valid: ProgressTab[] = ['transformation', 'memory', 'muscles', 'cardio', 'analytics', 'achievements'];
+    const applyRequested = () => {
+      try {
+        const req = sessionStorage.getItem('mm_open_progress_tab') as ProgressTab | null;
+        if (req && valid.includes(req)) {
+          sessionStorage.removeItem('mm_open_progress_tab');
+          setTab(req);
+        }
+      } catch {
+        // ignore
+      }
+    };
+    applyRequested();
+    window.addEventListener('mm:progress-tab', applyRequested);
+    return () => window.removeEventListener('mm:progress-tab', applyRequested);
+  }, []);
 
   const transformation = useMemo(
     () => determineTransformationStage(db.profile, db.workoutSessions, db.weightRecords),
@@ -248,6 +268,7 @@ export function ProgressView() {
           {(
             [
               { id: 'transformation', label: 'Transformation' },
+              { id: 'memory', label: 'Memory & Calendar' },
               { id: 'muscles', label: 'Muscle Lab' },
               { id: 'cardio', label: 'Cardio' },
               { id: 'analytics', label: 'Analytics' },
@@ -611,7 +632,9 @@ export function ProgressView() {
 
       {/* TAB 3: ANALYTICS CHARTS */}
       {tab === 'analytics' && (
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+        <div className="space-y-5">
+          <UnifiedWeeklyReportCard />
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
           <div className="rounded-2xl bg-white dark:bg-[#13161B] border border-[#E2E5EA] dark:border-[#222730] p-5">
             <h3 className="text-sm font-bold text-[#111318] dark:text-white">14-Day Training Volume (kg)</h3>
             {db.workoutSessions.length === 0 ? (
@@ -687,6 +710,7 @@ export function ProgressView() {
               </div>
             )}
           </div>
+          </div>
         </div>
       )}
 
@@ -756,6 +780,9 @@ export function ProgressView() {
 
       {/* TAB: INDIVIDUAL MUSCLE LAB & PROGRESSIVE VISUALIZATION */}
       {tab === 'muscles' && <IndividualMuscleDashboard />}
+
+      {/* TAB: PERMANENT WORKOUT MEMORY, CALENDAR & MUSCLE PROGRESSION */}
+      {tab === 'memory' && <WorkoutMemoryPanel />}
     </div>
   );
 }

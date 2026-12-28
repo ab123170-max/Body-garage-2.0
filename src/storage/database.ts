@@ -11,7 +11,12 @@ import { todayISO } from '../engines/science';
 import { DEFAULT_CORE_DAILY_TARGETS, DEFAULT_WEEKLY_SCHEDULE } from '../data/coreTrainers';
 
 const STORAGE_KEY = 'musclemania_db_v1';
-const CURRENT_SCHEMA_VERSION = 11;
+const CURRENT_SCHEMA_VERSION = 12;
+
+function getTodayWeekdayMonIndex(): number {
+  const jsDay = new Date().getDay(); // 0=Sun..6=Sat
+  return jsDay === 0 ? 6 : jsDay - 1;
+}
 
 export const DEFAULT_ROUTINE_PREFERENCES: DatabaseState['routineState']['preferences'] = {
   alarmsMasterEnabled: true,
@@ -140,15 +145,15 @@ export const DEFAULT_PROFILE: UserProfile = {
   age: 26,
   gender: 'male',
   heightCm: 178,
-  currentWeightKg: 78,
-  targetWeightKg: 82,
+  currentWeightKg: 103,
+  targetWeightKg: 70,
   experience: 'intermediate',
   trainingYears: 2,
   equipment: ['Barbell', 'Dumbbell', 'Machine', 'Cable', 'Bodyweight', 'Cardio'],
-  trainingDaysPerWeek: 5,
+  trainingDaysPerWeek: 6,
   activityLevel: 'moderate',
-  primaryGoal: 'hypertrophy',
-  secondaryGoals: [],
+  primaryGoal: 'fat_loss',
+  secondaryGoals: ['aesthetic', 'muscle_building'],
   trainingLocation: 'gym',
   injuries: [],
   injuryNotes: '',
@@ -263,10 +268,10 @@ export const DEFAULT_SETTINGS: ApplicationSettings = {
   vibrationEnabled: true,
   voiceEnabled: false,
   defaultRestSec: 90,
-  waterTargetLiters: 3.0,
+  waterTargetLiters: 3.9,
   stepTargetDaily: 10000,
-  activeProgramId: 'prog_mm_hypertrophy',
-  activeProgramDayIndex: 0,
+  activeProgramId: 'prog_mm_transform_abc',
+  activeProgramDayIndex: getTodayWeekdayMonIndex(),
   selectedLevel: 'intermediate',
 };
 
@@ -341,10 +346,41 @@ function migrateDatabase(raw: Partial<DatabaseState>): DatabaseState {
     ? raw.profile.equipment
     : base.adaptiveAssessment.availableEquipment;
 
+  const isPreV12 = (raw.schemaVersion || 0) < 12;
+  const hasLoggedWeights = Array.isArray(raw.weightRecords) && raw.weightRecords.length > 0;
+  const sanitizedProfile = sanitizeProfile(raw.profile, base.profile);
+
+  // Non-destructive upgrade to the 6-day A/B/C fat-loss transformation foundation.
+  // Never overwrites logged workout history, nutrition logs, or recorded weigh-ins.
+  const migratedProfile: UserProfile = isPreV12
+    ? {
+        ...sanitizedProfile,
+        primaryGoal: 'fat_loss',
+        secondaryGoals: Array.from(new Set([...(sanitizedProfile.secondaryGoals || []), 'aesthetic', 'muscle_building'])),
+        trainingDaysPerWeek: 6,
+        hypertrophyMode: true,
+        currentWeightKg: hasLoggedWeights ? sanitizedProfile.currentWeightKg : 103,
+        targetWeightKg: hasLoggedWeights ? sanitizedProfile.targetWeightKg : 70,
+      }
+    : sanitizedProfile;
+
+  const mergedSettings: ApplicationSettings = {
+    ...base.settings,
+    ...(raw.settings || {}),
+    ...(isPreV12
+      ? {
+          activeProgramId: 'prog_mm_transform_abc',
+          activeProgramDayIndex: getTodayWeekdayMonIndex(),
+          stepTargetDaily: Math.max(10000, raw.settings?.stepTargetDaily || 10000),
+          waterTargetLiters: Number(Math.min(4.0, Math.max(2.0, migratedProfile.currentWeightKg * 0.038)).toFixed(1)),
+        }
+      : {}),
+  };
+
   return {
     schemaVersion: CURRENT_SCHEMA_VERSION,
-    profile: sanitizeProfile(raw.profile, base.profile),
-    settings: { ...base.settings, ...(raw.settings || {}) },
+    profile: migratedProfile,
+    settings: mergedSettings,
     workoutSessions: Array.isArray(raw.workoutSessions) ? raw.workoutSessions : [],
     customFoods: Array.isArray(raw.customFoods) ? raw.customFoods : [],
     foodLogs: Array.isArray(raw.foodLogs) ? raw.foodLogs : [],
@@ -474,6 +510,10 @@ function migrateDatabase(raw: Partial<DatabaseState>): DatabaseState {
       raw.activeWorkoutDraft && typeof raw.activeWorkoutDraft === 'object'
         ? raw.activeWorkoutDraft
         : undefined,
+    customProgramDays:
+      raw.customProgramDays && typeof raw.customProgramDays === 'object'
+        ? raw.customProgramDays
+        : {},
     lastBackupAt: raw.lastBackupAt,
   };
 }

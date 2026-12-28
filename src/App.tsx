@@ -6,8 +6,7 @@
 import { AppProvider, useApp } from './context/AppContext';
 import { AppShell } from './components/layout/AppShell';
 import { HomeView } from './views/HomeView';
-import { WorkoutView } from './views/WorkoutView';
-import { TrainerView } from './views/TrainerView';
+import { TrainPlanView } from './views/TrainPlanView';
 import { NutritionView } from './views/NutritionView';
 import { ProgressView } from './views/ProgressView';
 import { OnboardingModal } from './views/OnboardingModal';
@@ -20,7 +19,7 @@ import { MorningMotivationGate } from './components/motivation/MorningMotivation
 import { DailyMotivationHub } from './components/motivation/DailyMotivationHub';
 import { TransformationPlannerModal } from './components/transformation/TransformationPlannerModal';
 import { MuscleManiaSplash } from './components/brand/MuscleManiaSplash';
-import { getProgramById } from './data/programs';
+import { buildSyncedTrainerDraft, getSyncedDashboardSnapshot } from './engines/workoutSyncEngine';
 
 function MainRouter() {
   const {
@@ -39,33 +38,15 @@ function MainRouter() {
   } = useApp();
 
   const handleLaunchTodayWorkout = () => {
-    const activeProgram = getProgramById(db.settings.activeProgramId);
-    const nextDay = activeProgram.days[db.settings.activeProgramDayIndex % activeProgram.days.length];
-    if (!nextDay) return;
-    const targetRepsByEx: Record<string, string> = {};
-    const targetSetsByEx: Record<string, number> = {};
-    const restSecByEx: Record<string, number> = {};
-    nextDay.slots.forEach((s) => {
-      targetRepsByEx[s.exerciseId] = s.reps;
-      targetSetsByEx[s.exerciseId] = s.sets;
-      restSecByEx[s.exerciseId] = s.restSec;
-    });
-    launchTrainerWithWorkout({
-      programId: activeProgram.id,
-      programDayId: nextDay.id,
-      title: nextDay.title,
-      exerciseIds: nextDay.slots.map((s) => s.exerciseId),
-      targetRepsByEx,
-      targetSetsByEx,
-      restSecByEx,
-    });
+    const { activeProgram, todayDay } = getSyncedDashboardSnapshot(db);
+    if (!todayDay) return;
+    launchTrainerWithWorkout(buildSyncedTrainerDraft(activeProgram, todayDay, db.profile));
   };
 
   return (
     <AppShell>
       {activeTab === 'home' && <HomeView />}
-      {activeTab === 'workout' && <WorkoutView />}
-      {activeTab === 'trainer' && <TrainerView />}
+      {(activeTab === 'trainer' || activeTab === 'workout') && <TrainPlanView />}
       {activeTab === 'nutrition' && <NutritionView />}
       {activeTab === 'progress' && <ProgressView />}
       <OnboardingModal />

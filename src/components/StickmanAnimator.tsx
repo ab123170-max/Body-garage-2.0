@@ -72,7 +72,7 @@ interface Pose {
   groundY?: number;
 }
 
-function buildPose(type: AnimationArchetype, p: number): Pose {
+export function buildPose(type: AnimationArchetype, p: number): Pose {
   // p runs smoothly 0 -> 1 -> 0
   const groundY = 178;
 

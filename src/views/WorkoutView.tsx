@@ -735,6 +735,40 @@ export function WorkoutView({ initialSubTab, embedded = false }: WorkoutViewProp
               </p>
             </div>
 
+            {/* Gym Faction-inspired exercise alternatives: swap based on available equipment */}
+            {selectedExercise.alternatives.length > 0 && (
+              <section className="rounded-xl border border-[#E2E5EA] dark:border-[#262C36] bg-white dark:bg-[#13161B] p-3.5 space-y-3">
+                <div>
+                  <h4 className="font-bold text-[#111318] dark:text-white text-xs">Exercise Alternatives</h4>
+                  <p className="text-[11px] text-[#5A6270] dark:text-[#949BA6] mt-1">
+                    Choose a similar movement if this equipment is unavailable or you need a different variation.
+                  </p>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  {selectedExercise.alternatives
+                    .map((id) => getExerciseById(id))
+                    .filter((exercise): exercise is Exercise => Boolean(exercise))
+                    .map((exercise) => (
+                      <button
+                        key={exercise.id}
+                        type="button"
+                        onClick={() => setSelectedExercise(exercise)}
+                        className="min-h-[64px] rounded-xl border border-[#E2E5EA] dark:border-[#262C36] bg-[#F7F8FA] dark:bg-[#171B22] hover:border-orange-500/50 p-2.5 text-left flex items-center gap-2.5 transition-colors"
+                      >
+                        <AnimatedExerciseIcon exercise={exercise} size="sm" />
+                        <span className="min-w-0 flex-1">
+                          <span className="block text-xs font-bold text-[#111318] dark:text-white">{exercise.name}</span>
+                          <span className="block text-[10px] text-[#5A6270] dark:text-[#949BA6] mt-0.5">
+                            {exercise.equipment} · {exercise.defaultSets} × {exercise.defaultReps}
+                          </span>
+                        </span>
+                        <ChevronRight className="w-4 h-4 shrink-0 text-orange-500" />
+                      </button>
+                    ))}
+                </div>
+              </section>
+            )}
+
             {/* 9. Demonstration Video & Stickman Form Engine (PRESERVED) */}
             <InlineVideoTriggerBar
               onWatch={() => openExerciseVideos(selectedExercise, true)}

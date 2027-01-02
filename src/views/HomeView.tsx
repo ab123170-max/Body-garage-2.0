@@ -26,6 +26,7 @@ import {
   MessageSquareText,
   Play,
   Shield,
+  Search,
   Sparkles,
   Target,
   TrendingUp,
@@ -343,7 +344,15 @@ export function HomeView() {
             {readableDate} · {weightProgress.goalLabel}
           </p>
         </div>
-        <div className="hidden lg:flex items-center gap-2 shrink-0">
+        <div className="flex items-center gap-2 shrink-0">
+          <button
+            onClick={() => navigateWorkoutSubTab('library')}
+            aria-label="Search exercises"
+            className="min-h-[42px] min-w-[42px] flex items-center justify-center rounded-xl bg-white dark:bg-[#13161B] border border-[#E2E5EA] dark:border-[#222730] text-[#111318] dark:text-white hover:border-orange-500/40 transition-colors"
+          >
+            <Search className="w-[18px] h-[18px]" />
+          </button>
+          <div className="hidden lg:flex items-center gap-2">
           <button
             onClick={() => setShowNotifications(true)}
             aria-label="Reminders and notifications"
@@ -364,6 +373,7 @@ export function HomeView() {
             <User className="w-4 h-4 text-orange-500" />
             <span>{firstName}</span>
           </button>
+          </div>
         </div>
       </header>
 

@@ -264,10 +264,31 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             </button>
           </div>
         </div>
+        <nav className="grid grid-cols-4 gap-1 px-2 pb-2" aria-label="Primary navigation">
+          {NAV_ITEMS.map((item) => {
+            const Icon = item.icon;
+            const active = activeTab === item.id || (item.id === 'trainer' && activeTab === 'workout');
+            return (
+              <button
+                key={item.id}
+                onClick={() => setActiveTab(item.id)}
+                aria-current={active ? 'page' : undefined}
+                className={`min-h-[42px] flex flex-col items-center justify-center gap-1 rounded-xl text-[10px] font-bold transition-colors ${
+                  active
+                    ? 'bg-orange-500/12 text-orange-600 dark:text-orange-400'
+                    : 'text-[#69717E] dark:text-[#A0A7B2] hover:bg-slate-100 dark:hover:bg-[#171B22]'
+                }`}
+              >
+                <Icon className="w-[17px] h-[17px]" />
+                <span>{item.label}</span>
+              </button>
+            );
+          })}
+        </nav>
       </header>
 
       {/* MAIN CONTENT VIEWPORT */}
-      <main className="flex-1 min-w-0 w-full max-w-full overflow-x-clip lg:pl-64 pb-[calc(5.25rem+env(safe-area-inset-bottom,0px))] lg:pb-12">
+      <main className="flex-1 min-w-0 w-full max-w-full overflow-x-clip lg:pl-64 pb-5 lg:pb-12">
         {storageError && (
           <div className="mx-3 sm:mx-6 mt-3 lg:mx-8 p-3 rounded-xl bg-amber-500/15 border border-amber-500/30 text-amber-800 dark:text-amber-200 text-xs flex items-center gap-2">
             <Activity className="w-4 h-4 shrink-0" />
@@ -290,32 +311,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         )}
         <div className="w-full max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 pt-4 lg:pt-8 min-w-0">{children}</div>
       </main>
-
-      {/* MOBILE 5-DESTINATION BOTTOM NAVIGATION */}
-      <nav
-        className="lg:hidden fixed bottom-0 left-0 right-0 z-40 w-full border-t border-[#E2E5EA] dark:border-[#1E232B] bg-white/95 dark:bg-[#0F1216]/95 backdrop-blur-md pb-safe px-safe"
-        aria-label="Bottom Navigation"
-      >
-        <div className="grid grid-cols-4 h-[60px] items-center">
-          {NAV_ITEMS.map((item) => {
-            const Icon = item.icon;
-            const active =
-              activeTab === item.id || (item.id === 'trainer' && activeTab === 'workout');
-            return (
-              <button
-                key={item.id}
-                onClick={() => setActiveTab(item.id)}
-                className={`min-h-[48px] min-w-0 px-0.5 flex flex-col items-center justify-center gap-1 transition-colors ${
-                  active ? 'text-orange-600 dark:text-orange-400' : 'text-[#5A6270] dark:text-[#949BA6]'
-                }`}
-              >
-                <Icon className="w-5 h-5 shrink-0" />
-                <span className="text-[10px] font-semibold tracking-tight leading-none truncate max-w-full">{item.label}</span>
-              </button>
-            );
-          })}
-        </div>
-      </nav>
 
       {/* TOAST NOTIFICATIONS */}
       {toasts.length > 0 && (
